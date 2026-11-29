@@ -28,6 +28,7 @@ import { createId, getPrimeSeasonId } from './utils/careerEngine';
 import {
   loadAccountWorkspace,
   loadAppSettings,
+  removeAccountWorkspace,
   saveAccountWorkspace,
   saveAppSettings,
 } from './utils/storage';
@@ -38,6 +39,7 @@ import {
   fetchSynapseCurrentUser,
   generateSynapseState,
   getSynapseAccountKey,
+  getSynapseCallbackUrl,
   loadSynapseSession,
   parseSynapseHashParams,
   saveSynapsePendingState,
@@ -95,7 +97,7 @@ export default function App() {
   const [showCompareModal, setShowCompareModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [settingsInitialSection, setSettingsInitialSection] =
-    useState<SettingsSection>('estilo');
+    useState<SettingsSection>('aparencia');
   const [ssoWaiting, setSsoWaiting] = useState(false);
   const [ssoPopupBlocked, setSsoPopupBlocked] = useState(false);
   const [authExternalError, setAuthExternalError] = useState<string | null>(null);
@@ -227,6 +229,7 @@ export default function App() {
     }
 
     setAuthExternalError(null);
+    setShowSplash(false);
     setSynapseSession(session);
     showToast(`Conectado ao Synapse como ${session.name}.`);
     announce(`Conectado ao Synapse como ${session.name}`);
@@ -248,18 +251,22 @@ export default function App() {
   const applySynapsePayloadRef = useRef(applySynapsePayload);
   applySynapsePayloadRef.current = applySynapsePayload;
 
-  // Handle URL hash SSO return on mount & verify any stored Synapse session
+  // Handle URL hash/search SSO return on mount & verify any stored Synapse session
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
-    const hashPayload = parseSynapseHashParams(window.location.hash);
+    const hashPayload = parseSynapseHashParams(window.location.hash, window.location.search);
     if (hashPayload) {
       // If we are inside an SSO popup that redirected back instead of calling postMessage,
-      // forward the raw hash to the opener window so it validates state and closes the popup.
+      // forward the hash/search to the opener window so it validates state and closes the popup.
       if (window.opener && window.opener !== window) {
         try {
           window.opener.postMessage(
-            { type: 'SYNAPSE_AUTH_CALLBACK_HASH', hash: window.location.hash },
+            {
+              type: 'SYNAPSE_AUTH_CALLBACK_HASH',
+              hash: window.location.hash,
+              search: window.location.search,
+            },
             window.location.origin
           );
           clearUrlHash();
@@ -301,11 +308,30 @@ export default function App() {
       if (
         event.origin === SYNAPSE_CONFIG.portalOrigin &&
         event.data &&
-        typeof event.data === 'object' &&
-        event.data.type === 'SYNAPSE_AUTH_SUCCESS'
+        typeof event.data === 'object'
       ) {
-        applySynapsePayloadRef.current(event.data as SynapseAuthPayload);
-        return;
+        if (event.data.type === 'SYNAPSE_AUTH_SUCCESS' && event.data.synapse_access_token) {
+          applySynapsePayloadRef.current(event.data as SynapseAuthPayload);
+          return;
+        }
+        if (event.data.type === 'SYNAPSE_AUTH_ERROR') {
+          stopSsoPolling();
+          setSsoWaiting(false);
+          try {
+            if (ssoPopupRef.current && !ssoPopupRef.current.closed) {
+              ssoPopupRef.current.close();
+            }
+          } catch {
+            // Ignore cross-origin close restrictions
+          }
+          ssoPopupRef.current = null;
+          const msg =
+            typeof event.data.message === 'string' && event.data.message.trim()
+              ? event.data.message.trim()
+              : 'Conexão cancelada ou bloqueada pelo Synapse.';
+          setAuthExternalError(msg);
+          return;
+        }
       }
 
       if (
@@ -313,9 +339,12 @@ export default function App() {
         event.data &&
         typeof event.data === 'object' &&
         event.data.type === 'SYNAPSE_AUTH_CALLBACK_HASH' &&
-        typeof event.data.hash === 'string'
+        (typeof event.data.hash === 'string' || typeof event.data.search === 'string')
       ) {
-        const parsed = parseSynapseHashParams(event.data.hash);
+        const parsed = parseSynapseHashParams(
+          typeof event.data.hash === 'string' ? event.data.hash : '',
+          typeof event.data.search === 'string' ? event.data.search : ''
+        );
         if (parsed) {
           applySynapsePayloadRef.current(parsed);
         }
@@ -333,28 +362,67 @@ export default function App() {
     setAuthExternalError(null);
     setSsoPopupBlocked(false);
 
-    const state = generateSynapseState();
-    saveSynapsePendingState(state);
-
-    if (mode === 'redirect') {
-      window.location.assign(buildSynapsePortalUrl(state));
+    const redirectUri = getSynapseCallbackUrl();
+    if (!redirectUri) {
+      setAuthExternalError(
+        'URL de retorno inválida para o login com Synapse. Abra o app por http/https.'
+      );
       return;
     }
 
-    const width = 480;
-    const height = 680;
+    const state = generateSynapseState();
+    saveSynapsePendingState(state);
+
+    const startTopOrExternalRedirect = () => {
+      const inIframe = window.self !== window.top;
+      if (inIframe) {
+        try {
+          if (window.top) {
+            window.top.location.href = buildSynapsePortalUrl(state, 'redirect');
+            return;
+          }
+        } catch {
+          const blankWin = window.open(buildSynapsePortalUrl(state, 'popup'), '_blank');
+          if (blankWin && !blankWin.closed) {
+            ssoPopupRef.current = blankWin;
+            setSsoWaiting(true);
+            stopSsoPolling();
+            ssoPollTimerRef.current = window.setInterval(() => {
+              if (!ssoPopupRef.current || ssoPopupRef.current.closed) {
+                stopSsoPolling();
+                ssoPopupRef.current = null;
+                setSsoWaiting(false);
+              }
+            }, 500);
+            return;
+          }
+        }
+        setSsoPopupBlocked(true);
+        showToast('Pop-up bloqueado. Clique no botão abaixo para abrir em nova janela.');
+        return;
+      }
+
+      window.location.assign(buildSynapsePortalUrl(state, 'redirect'));
+    };
+
+    if (mode === 'redirect') {
+      startTopOrExternalRedirect();
+      return;
+    }
+
+    const width = 460;
+    const height = 720;
     const left = Math.max(0, Math.round(window.screenX + (window.outerWidth - width) / 2));
     const top = Math.max(0, Math.round(window.screenY + (window.outerHeight - height) / 2));
     const popup = window.open(
       buildSynapsePortalUrl(state, 'popup'),
-      'synapse_sso_popup',
+      'synapse_sso_login',
       `width=${width},height=${height},left=${left},top=${top},menubar=no,toolbar=no`
     );
 
     if (!popup || popup.closed) {
       setSsoWaiting(false);
-      setSsoPopupBlocked(true);
-      showToast('Pop-up bloqueado. Use o botão de redirecionamento abaixo.');
+      startTopOrExternalRedirect();
       return;
     }
 
@@ -378,6 +446,20 @@ export default function App() {
     setSynapseSession(null);
     showToast('Você saiu da sua conta Synapse.');
     announce('Desconectado da conta Synapse');
+  };
+
+  const handleRemoveSynapseAccount = () => {
+    const keyToRemove = accountKey;
+    stopSsoPolling();
+    setSsoWaiting(false);
+    setSsoPopupBlocked(false);
+    setAuthExternalError(null);
+    removeAccountWorkspace(keyToRemove);
+    setCareers([]);
+    setActiveCareerId(null);
+    setSynapseSession(null);
+    showToast('Conta e dados salvos removidos deste aparelho.');
+    announce('Conta removida deste aparelho');
   };
 
   const selectedSeason: SeasonRecord | null = useMemo(() => {
@@ -1028,7 +1110,7 @@ export default function App() {
     showEndSeasonModal,
   ]);
 
-  const openSettings = (section: SettingsSection = 'estilo') => {
+  const openSettings = (section: SettingsSection = 'aparencia') => {
     setSettingsInitialSection(section);
     setShowSettingsModal(true);
   };
@@ -1075,7 +1157,6 @@ export default function App() {
               showToast(`Conectado ao Synapse como ${nextSession.name}.`);
               announce(`Conectado ao Synapse como ${nextSession.name}`);
             }}
-            onOpenSettings={() => openSettings('estilo')}
           />
         ) : (
           <>
@@ -1088,9 +1169,7 @@ export default function App() {
                 announce(`Aba ${tabLabels[tab]} aberta`);
               }}
               onOpenNewCareer={() => setShowNewCareerModal(true)}
-              onOpenSettings={() => openSettings('estilo')}
-              onOpenAccount={() => openSettings('contas')}
-              synapseSession={synapseSession}
+              onOpenSettings={() => openSettings('aparencia')}
               onGoHome={() => {
                 pushCurrentToHistory({ isHome: true, homeMode: 'menu', tab: 'carreira' });
                 setShowHomeDashboard(true);
@@ -1162,10 +1241,6 @@ export default function App() {
                       onOpenNewCareer={() => setShowNewCareerModal(true)}
                       onCompareCareers={() => setShowCompareModal(true)}
                       onImportCareers={handleImportCareers}
-                      synapseSession={synapseSession}
-                      onOpenSynapseAuth={() => openSettings('contas')}
-                      onQuickSynapseSso={() => handleStartSynapseSso('popup')}
-                      onLogoutSynapse={handleLogoutSynapse}
                     />
                   ) : activeTab === 'saves' ? (
                     <SavesView
@@ -1291,6 +1366,7 @@ export default function App() {
               showToast('Sessão Synapse verificada.');
             }}
             onLogoutSynapse={handleLogoutSynapse}
+            onRemoveAccount={handleRemoveSynapseAccount}
           />
         )}
       </AnimatePresence>

@@ -164,6 +164,17 @@ export function saveAccountWorkspace(
   }
 }
 
+export function removeAccountWorkspace(accountId: string | null): void {
+  if (!accountId || !accountId.trim()) return;
+  const scope = getAccountScopeKey(accountId);
+  try {
+    localStorage.removeItem(`${STORAGE_KEY}_acc_${scope}`);
+    localStorage.removeItem(`${ACTIVE_ID_KEY}_acc_${scope}`);
+  } catch {
+    // Ignore storage removal errors safely
+  }
+}
+
 export async function copyTextToClipboard(text: string): Promise<boolean> {
   try {
     if (navigator.clipboard?.writeText) {

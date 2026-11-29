@@ -4,7 +4,6 @@ import {
   Check,
   CheckCircle2,
   ChevronRight,
-  Eye,
   Loader2,
   LogIn,
   LogOut,
@@ -16,6 +15,7 @@ import {
   ShieldCheck,
   Sliders,
   Sparkles,
+  Trash2,
   Trophy,
   UserCheck,
   Volume2,
@@ -34,7 +34,7 @@ import {
 import { getClubAccent, getClubMonogram } from '../utils/careerEngine';
 import { fetchSynapseCurrentUser, SynapseSession } from '../utils/synapseAuth';
 
-export type SettingsSection = 'estilo' | 'tela' | 'geral' | 'contas';
+export type SettingsSection = 'aparencia' | 'preferencias' | 'contas';
 
 interface SettingsModalProps {
   settings: AppSettings;
@@ -47,6 +47,7 @@ interface SettingsModalProps {
   onSelectCareer?: (id: string) => void;
   onUpdateSessionProfile?: (updates: { uid: string; email: string; name: string }) => void;
   onLogoutSynapse?: () => void;
+  onRemoveAccount?: () => void;
 }
 
 const SETTINGS_TABS: {
@@ -54,9 +55,8 @@ const SETTINGS_TABS: {
   label: string;
   icon: typeof Palette;
 }[] = [
-  { id: 'estilo', label: 'Estilo', icon: Palette },
-  { id: 'tela', label: 'Tela', icon: Eye },
-  { id: 'geral', label: 'Geral', icon: Sliders },
+  { id: 'aparencia', label: 'Aparência', icon: Palette },
+  { id: 'preferencias', label: 'Preferências', icon: Sliders },
   { id: 'contas', label: 'Contas', icon: UserCheck },
 ];
 
@@ -123,15 +123,17 @@ export function SettingsModal({
   onChange,
   onClose,
   onReplaySplash,
-  initialSection = 'estilo',
+  initialSection = 'aparencia',
   synapseSession = null,
   careers = [],
   onSelectCareer,
   onUpdateSessionProfile,
   onLogoutSynapse,
+  onRemoveAccount,
 }: SettingsModalProps) {
   const [activeSection, setActiveSection] = useState<SettingsSection>(initialSection);
   const [verifying, setVerifying] = useState(false);
+  const [confirmRemoveAccount, setConfirmRemoveAccount] = useState(false);
   const [accountStatus, setAccountStatus] = useState<{
     tone: 'ok' | 'err';
     text: string;
@@ -198,7 +200,7 @@ export function SettingsModal({
         animate={{ opacity: 1, y: 0, scale: 1 }}
         exit={{ opacity: 0, y: 16, scale: 0.98 }}
         transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-        className="w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl border border-white/15 bg-[#11192D] shadow-2xl max-h-[88dvh] flex flex-col pb-safe gpu-layer"
+        className="w-full sm:max-w-xl h-[84dvh] sm:h-[630px] max-h-[90dvh] rounded-t-3xl sm:rounded-2xl border border-white/15 bg-[#11192D] shadow-2xl flex flex-col pb-safe gpu-layer"
       >
         {/* Header */}
         <div className="flex items-center justify-between gap-3 border-b border-white/[0.08] px-5 py-4 shrink-0">
@@ -214,7 +216,7 @@ export function SettingsModal({
                 Configurações
               </h2>
               <p className="mt-1 text-xs text-slate-400 truncate">
-                Estilo, visualização, experiência e contas
+                Personalize aparência, preferências e sua conta
               </p>
             </div>
           </div>
@@ -229,12 +231,12 @@ export function SettingsModal({
           </button>
         </div>
 
-        {/* Settings Menu Tabs */}
+        {/* Organized 3-Tab Navigation */}
         <div className="border-b border-white/[0.08] px-5 py-2.5 shrink-0">
           <div
             role="tablist"
             aria-label="Seções de configurações"
-            className="grid grid-cols-4 gap-1 rounded-xl border border-white/[0.08] bg-[#0B1222] p-1"
+            className="grid grid-cols-3 gap-1.5 rounded-xl border border-white/[0.08] bg-[#0B1222] p-1"
           >
             {SETTINGS_TABS.map((tab) => {
               const Icon = tab.icon;
@@ -245,8 +247,11 @@ export function SettingsModal({
                   type="button"
                   role="tab"
                   aria-selected={selected}
-                  onClick={() => setActiveSection(tab.id)}
-                  className={`min-h-[40px] flex items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-semibold transition-colors whitespace-nowrap ${
+                  onClick={() => {
+                    setActiveSection(tab.id);
+                    setConfirmRemoveAccount(false);
+                  }}
+                  className={`min-h-[42px] flex items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-semibold transition-colors whitespace-nowrap ${
                     selected
                       ? 'bg-blue-600 text-white'
                       : 'text-slate-400 hover:text-white'
@@ -260,286 +265,309 @@ export function SettingsModal({
           </div>
         </div>
 
-        {/* Scrollable Content */}
+        {/* Fixed-Height Scrollable Content */}
         <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5">
-          {activeSection === 'estilo' && (
-            <section aria-labelledby="settings-style-heading" className="space-y-4">
-              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-300">
-                <Palette className="h-3.5 w-3.5 text-blue-400" aria-hidden="true" />
-                <h3 id="settings-style-heading">Estilo & Aparência</h3>
-              </div>
+          {activeSection === 'aparencia' && (
+            <div className="space-y-5">
+              {/* Theme & Colors Card */}
+              <section
+                aria-labelledby="settings-theme-heading"
+                className="rounded-2xl border border-white/[0.08] bg-[#0B1222]/60 p-4 space-y-4"
+              >
+                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-300">
+                  <Palette className="h-3.5 w-3.5 text-blue-400" aria-hidden="true" />
+                  <h3 id="settings-theme-heading">Tema e Cores</h3>
+                </div>
 
-              {/* Theme Palette */}
-              <div className="space-y-2">
-                <span className="block text-xs font-medium text-slate-400">
-                  Tema de fundo
-                </span>
-                <div className="grid grid-cols-3 gap-2">
-                  {THEME_OPTIONS.map((theme) => {
-                    const selected = settings.themeStyle === theme.id;
-                    return (
-                      <button
-                        key={theme.id}
-                        type="button"
-                        onClick={() => update('themeStyle', theme.id)}
-                        aria-pressed={selected}
-                        className={`min-h-[76px] rounded-xl border p-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
-                          selected
-                            ? 'border-blue-500 bg-white/[0.08]'
-                            : 'border-white/10 bg-[#0B1222] hover:border-white/25'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-1.5">
-                          <div className="flex items-center -space-x-1" aria-hidden="true">
-                            <span
-                              className="h-4 w-4 rounded-full border"
-                              style={{ backgroundColor: theme.bg, borderColor: theme.border }}
-                            />
-                            <span
-                              className="h-4 w-4 rounded-full border"
-                              style={{ backgroundColor: theme.surface, borderColor: theme.border }}
-                            />
-                            <span
-                              className="h-4 w-4 rounded-full border"
-                              style={{ backgroundColor: theme.well, borderColor: theme.border }}
-                            />
+                <div className="space-y-2">
+                  <span className="block text-xs font-medium text-slate-400">
+                    Tema de fundo
+                  </span>
+                  <div className="grid grid-cols-3 gap-2">
+                    {THEME_OPTIONS.map((theme) => {
+                      const selected = settings.themeStyle === theme.id;
+                      return (
+                        <button
+                          key={theme.id}
+                          type="button"
+                          onClick={() => update('themeStyle', theme.id)}
+                          aria-pressed={selected}
+                          className={`min-h-[78px] rounded-xl border p-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                            selected
+                              ? 'border-blue-500 bg-white/[0.08]'
+                              : 'border-white/10 bg-[#0B1222] hover:border-white/25'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1.5">
+                            <div className="flex items-center -space-x-1" aria-hidden="true">
+                              <span
+                                className="h-4 w-4 rounded-full border"
+                                style={{ backgroundColor: theme.bg, borderColor: theme.border }}
+                              />
+                              <span
+                                className="h-4 w-4 rounded-full border"
+                                style={{ backgroundColor: theme.surface, borderColor: theme.border }}
+                              />
+                              <span
+                                className="h-4 w-4 rounded-full border"
+                                style={{ backgroundColor: theme.well, borderColor: theme.border }}
+                              />
+                            </div>
+                            {selected && (
+                              <Check className="h-3.5 w-3.5 text-blue-400 shrink-0" aria-hidden="true" />
+                            )}
                           </div>
-                          {selected && (
-                            <Check className="h-3.5 w-3.5 text-blue-400 shrink-0" aria-hidden="true" />
-                          )}
-                        </div>
-                        <span className="mt-2 block text-xs font-bold text-white whitespace-nowrap truncate">
-                          {theme.label}
-                        </span>
-                        <span className="mt-0.5 block text-[10px] text-slate-400 whitespace-nowrap truncate">
-                          {theme.desc}
-                        </span>
-                      </button>
-                    );
-                  })}
+                          <span className="mt-2 block text-xs font-bold text-white whitespace-nowrap truncate">
+                            {theme.label}
+                          </span>
+                          <span className="mt-0.5 block text-[10px] text-slate-400 whitespace-nowrap truncate">
+                            {theme.desc}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
 
-              {/* Accent Color */}
-              <div className="space-y-2">
-                <span className="block text-xs font-medium text-slate-400">
-                  Cor de destaque
-                </span>
-                <div className="grid grid-cols-4 gap-2">
-                  {ACCENT_OPTIONS.map((accent) => {
-                    const selected = settings.accentColor === accent.id;
-                    return (
-                      <button
-                        key={accent.id}
-                        type="button"
-                        onClick={() => update('accentColor', accent.id)}
-                        aria-pressed={selected}
-                        className={`min-h-[44px] flex items-center justify-center gap-1.5 rounded-xl border px-2 py-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
-                          selected
-                            ? 'border-white/35 bg-white/[0.1] text-white'
-                            : 'border-white/10 bg-[#0B1222] text-slate-300 hover:border-white/25 hover:text-white'
-                        }`}
-                      >
-                        <span
-                          aria-hidden="true"
-                          className="h-3.5 w-3.5 rounded-full shrink-0 border border-white/25"
-                          style={{ backgroundColor: accent.swatch }}
-                        />
-                        <span className="truncate">{accent.label}</span>
-                      </button>
-                    );
-                  })}
+                <div className="space-y-2">
+                  <span className="block text-xs font-medium text-slate-400">
+                    Cor de destaque
+                  </span>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {ACCENT_OPTIONS.map((accent) => {
+                      const selected = settings.accentColor === accent.id;
+                      return (
+                        <button
+                          key={accent.id}
+                          type="button"
+                          onClick={() => update('accentColor', accent.id)}
+                          aria-pressed={selected}
+                          className={`min-h-[44px] flex items-center justify-center gap-2 rounded-xl border px-2.5 py-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                            selected
+                              ? 'border-blue-500 bg-white/[0.1] text-white'
+                              : 'border-white/10 bg-[#0B1222] text-slate-300 hover:border-white/25 hover:text-white'
+                          }`}
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="h-3.5 w-3.5 rounded-full shrink-0 border border-white/25"
+                            style={{ backgroundColor: accent.swatch }}
+                          />
+                          <span className="truncate">{accent.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
-            </section>
+              </section>
+
+              {/* Layout & Density Card */}
+              <section
+                aria-labelledby="settings-layout-heading"
+                className="rounded-2xl border border-white/[0.08] bg-[#0B1222]/60 p-4 space-y-4"
+              >
+                <h3
+                  id="settings-layout-heading"
+                  className="text-xs font-bold uppercase tracking-wider text-slate-300"
+                >
+                  Layout da Interface
+                </h3>
+
+                <div className="space-y-2">
+                  <span className="block text-xs font-medium text-slate-400">
+                    Painel do jogador
+                  </span>
+                  <div className="grid grid-cols-2 gap-2">
+                    {(
+                      [
+                        {
+                          id: 'full' as BannerStyle,
+                          label: 'Completo',
+                          desc: 'Foto grande, OVR e botões em destaque',
+                        },
+                        {
+                          id: 'compact' as BannerStyle,
+                          label: 'Compacto',
+                          desc: 'Barra enxuta para focar nas estatísticas',
+                        },
+                      ] as const
+                    ).map((opt) => {
+                      const selected = settings.bannerStyle === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => update('bannerStyle', opt.id)}
+                          aria-pressed={selected}
+                          className={`min-h-[64px] rounded-xl border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                            selected
+                              ? 'border-blue-500 bg-white/[0.08]'
+                              : 'border-white/10 bg-[#0B1222] hover:border-white/25'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-bold text-white">{opt.label}</span>
+                            {selected && (
+                              <Check className="h-3.5 w-3.5 text-blue-400 shrink-0" aria-hidden="true" />
+                            )}
+                          </div>
+                          <span className="mt-1 block text-[11px] leading-snug text-slate-400">
+                            {opt.desc}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <span className="block text-xs font-medium text-slate-400">
+                    Espaçamento da tela
+                  </span>
+                  <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-white/[0.08] bg-[#0B1222] p-1">
+                    {(
+                      [
+                        { id: 'comfortable' as AppDensity, label: 'Confortável' },
+                        { id: 'compact' as AppDensity, label: 'Compacto' },
+                      ] as const
+                    ).map((opt) => {
+                      const selected = settings.density === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => update('density', opt.id)}
+                          aria-pressed={selected}
+                          className={`min-h-[40px] rounded-lg px-3 text-xs font-semibold transition-colors ${
+                            selected
+                              ? 'bg-blue-600 text-white'
+                              : 'text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </section>
+            </div>
           )}
 
-          {activeSection === 'tela' && (
-            <section aria-labelledby="settings-view-heading" className="space-y-4">
-              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-300">
-                <Eye className="h-3.5 w-3.5 text-blue-400" aria-hidden="true" />
-                <h3 id="settings-view-heading">Modo de Visualização</h3>
-              </div>
+          {activeSection === 'preferencias' && (
+            <div className="space-y-5">
+              {/* Career Display Group */}
+              <section
+                aria-labelledby="settings-career-view-heading"
+                className="rounded-2xl border border-white/[0.08] bg-[#0B1222]/60 p-4 space-y-3.5"
+              >
+                <h3
+                  id="settings-career-view-heading"
+                  className="text-xs font-bold uppercase tracking-wider text-slate-300"
+                >
+                  Visualização da Carreira
+                </h3>
 
-              {/* Banner Style */}
-              <div className="space-y-2">
-                <span className="block text-xs font-medium text-slate-400">
-                  Painel do jogador
-                </span>
-                <div className="grid grid-cols-2 gap-2">
-                  {(
-                    [
-                      {
-                        id: 'full' as BannerStyle,
-                        label: 'Completo',
-                        desc: 'Foto grande, OVR e botões em destaque',
-                      },
-                      {
-                        id: 'compact' as BannerStyle,
-                        label: 'Compacto',
-                        desc: 'Barra enxuta para focar nas estatísticas',
-                      },
-                    ] as const
-                  ).map((opt) => {
-                    const selected = settings.bannerStyle === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => update('bannerStyle', opt.id)}
-                        aria-pressed={selected}
-                        className={`min-h-[58px] rounded-xl border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
-                          selected
-                            ? 'border-blue-500 bg-white/[0.08]'
-                            : 'border-white/10 bg-[#0B1222] hover:border-white/25'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-bold text-white">{opt.label}</span>
-                          {selected && (
-                            <Check className="h-3.5 w-3.5 text-blue-400 shrink-0" aria-hidden="true" />
-                          )}
-                        </div>
-                        <span className="mt-1 block text-[11px] leading-snug text-slate-400">
-                          {opt.desc}
-                        </span>
-                      </button>
-                    );
-                  })}
+                <div className="space-y-2">
+                  <span className="block text-xs font-medium text-slate-400">
+                    Aba inicial ao abrir carreira
+                  </span>
+                  <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-white/[0.08] bg-[#0B1222] p-1">
+                    {(
+                      [
+                        { id: 'carreira' as DefaultCareerTab, label: 'Carreira' },
+                        { id: 'estatisticas' as DefaultCareerTab, label: 'Estatísticas' },
+                        { id: 'historia' as DefaultCareerTab, label: 'História' },
+                      ] as const
+                    ).map((opt) => {
+                      const selected = settings.defaultTab === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => update('defaultTab', opt.id)}
+                          aria-pressed={selected}
+                          className={`min-h-[40px] rounded-lg px-2 text-xs font-semibold transition-colors whitespace-nowrap ${
+                            selected
+                              ? 'bg-blue-600 text-white'
+                              : 'text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
 
-              {/* Density */}
-              <div className="space-y-2">
-                <span className="block text-xs font-medium text-slate-400">
-                  Espaçamento da tela
-                </span>
-                <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-white/[0.08] bg-[#0B1222] p-1">
-                  {(
-                    [
-                      { id: 'comfortable' as AppDensity, label: 'Confortável' },
-                      { id: 'compact' as AppDensity, label: 'Compacto' },
-                    ] as const
-                  ).map((opt) => {
-                    const selected = settings.density === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => update('density', opt.id)}
-                        aria-pressed={selected}
-                        className={`min-h-[40px] rounded-lg px-3 text-xs font-semibold transition-colors ${
-                          selected
-                            ? 'bg-blue-600 text-white'
-                            : 'text-slate-400 hover:text-white'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    );
-                  })}
+                <div className="space-y-2">
+                  <SettingToggleRow
+                    label="Barra de resumo da temporada"
+                    description="Mostra G+A, média por jogo, evolução e taças no topo"
+                    checked={settings.showPulseBar}
+                    onToggle={() => update('showPulseBar', !settings.showPulseBar)}
+                  />
+                  <SettingToggleRow
+                    label="Estrela de Temporada Prime (★)"
+                    description="Destaca automaticamente a melhor época do jogador"
+                    checked={settings.showPrimeBadge}
+                    onToggle={() => update('showPrimeBadge', !settings.showPrimeBadge)}
+                  />
                 </div>
-              </div>
+              </section>
 
-              {/* Default Tab */}
-              <div className="space-y-2">
-                <span className="block text-xs font-medium text-slate-400">
-                  Aba inicial ao abrir carreira
-                </span>
-                <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-white/[0.08] bg-[#0B1222] p-1">
-                  {(
-                    [
-                      { id: 'carreira' as DefaultCareerTab, label: 'Carreira' },
-                      { id: 'estatisticas' as DefaultCareerTab, label: 'Estatísticas' },
-                      { id: 'historia' as DefaultCareerTab, label: 'História' },
-                    ] as const
-                  ).map((opt) => {
-                    const selected = settings.defaultTab === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => update('defaultTab', opt.id)}
-                        aria-pressed={selected}
-                        className={`min-h-[40px] rounded-lg px-2 text-xs font-semibold transition-colors whitespace-nowrap ${
-                          selected
-                            ? 'bg-blue-600 text-white'
-                            : 'text-slate-400 hover:text-white'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    );
-                  })}
+              {/* Splash & Performance Group */}
+              <section
+                aria-labelledby="settings-ux-heading"
+                className="rounded-2xl border border-white/[0.08] bg-[#0B1222]/60 p-4 space-y-3"
+              >
+                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-300">
+                  <Sliders className="h-3.5 w-3.5 text-blue-400" aria-hidden="true" />
+                  <h3 id="settings-ux-heading">Abertura e Desempenho</h3>
                 </div>
-              </div>
 
-              {/* Visual Toggles */}
-              <div className="space-y-2">
-                <SettingToggleRow
-                  label="Barra de resumo da temporada"
-                  description="Mostra G+A, média por jogo, evolução e taças no topo"
-                  checked={settings.showPulseBar}
-                  onToggle={() => update('showPulseBar', !settings.showPulseBar)}
-                />
-                <SettingToggleRow
-                  label="Estrela de Temporada Prime (★)"
-                  description="Destaca automaticamente a melhor época do jogador"
-                  checked={settings.showPrimeBadge}
-                  onToggle={() => update('showPrimeBadge', !settings.showPrimeBadge)}
-                />
-              </div>
-            </section>
-          )}
+                <div className="space-y-2">
+                  <SettingToggleRow
+                    label="Tela de abertura ao iniciar"
+                    description="Exibe a apresentação do estádio ao abrir o aplicativo"
+                    checked={settings.showSplashIntro}
+                    onToggle={() => update('showSplashIntro', !settings.showSplashIntro)}
+                  />
+                  <SettingToggleRow
+                    label="Som da torcida na abertura"
+                    description="Reproduz o rugido da torcida junto com a animação inicial"
+                    checked={settings.splashSound}
+                    onToggle={() => update('splashSound', !settings.splashSound)}
+                    icon={<Volume2 className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />}
+                  />
+                  <SettingToggleRow
+                    label="Reduzir animações"
+                    description="Transições instantâneas para resposta mais rápida"
+                    checked={settings.reduceAnimations}
+                    onToggle={() => update('reduceAnimations', !settings.reduceAnimations)}
+                    icon={<Sparkles className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />}
+                  />
 
-          {activeSection === 'geral' && (
-            <section aria-labelledby="settings-ux-heading" className="space-y-3.5">
-              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-300">
-                <Sliders className="h-3.5 w-3.5 text-blue-400" aria-hidden="true" />
-                <h3 id="settings-ux-heading">Experiência & Desempenho</h3>
-              </div>
-
-              <div className="space-y-2">
-                <SettingToggleRow
-                  label="Tela de abertura ao iniciar"
-                  description="Exibe a apresentação do estádio antes da tela de login"
-                  checked={settings.showSplashIntro}
-                  onToggle={() => update('showSplashIntro', !settings.showSplashIntro)}
-                />
-                <SettingToggleRow
-                  label="Som da torcida na abertura"
-                  description="Reproduz o rugido da torcida junto com a animação inicial"
-                  checked={settings.splashSound}
-                  onToggle={() => update('splashSound', !settings.splashSound)}
-                  icon={<Volume2 className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />}
-                />
-                <SettingToggleRow
-                  label="Reduzir animações"
-                  description="Transições instantâneas para resposta mais rápida"
-                  checked={settings.reduceAnimations}
-                  onToggle={() => update('reduceAnimations', !settings.reduceAnimations)}
-                  icon={<Sparkles className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />}
-                />
-
-                {onReplaySplash && (
-                  <button
-                    type="button"
-                    onClick={onReplaySplash}
-                    className="w-full min-h-[44px] flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-[#0B1222] px-3.5 text-xs font-semibold text-blue-400 transition-colors hover:bg-white/[0.06] hover:text-white"
-                  >
-                    <Play className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Rever animação de abertura com torcida</span>
-                  </button>
-                )}
-              </div>
-            </section>
+                  {onReplaySplash && (
+                    <button
+                      type="button"
+                      onClick={onReplaySplash}
+                      className="w-full min-h-[44px] flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-[#0B1222] px-3.5 text-xs font-semibold text-blue-400 transition-colors hover:bg-white/[0.06] hover:text-white"
+                    >
+                      <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Rever animação de abertura com torcida</span>
+                    </button>
+                  )}
+                </div>
+              </section>
+            </div>
           )}
 
           {activeSection === 'contas' && (
             <section aria-labelledby="settings-accounts-heading" className="space-y-4">
               <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-300">
                 <ShieldCheck className="h-3.5 w-3.5 text-blue-400" aria-hidden="true" />
-                <h3 id="settings-accounts-heading">Contas Synapse & Carreiras</h3>
+                <h3 id="settings-accounts-heading">Conta Synapse e Carreiras</h3>
               </div>
 
               {accountStatus && (
@@ -636,7 +664,7 @@ export function SettingsModal({
                         </p>
                       </div>
                     ) : (
-                      <ul className="space-y-2 max-h-[190px] overflow-y-auto pr-0.5">
+                      <ul className="space-y-2 max-h-[155px] overflow-y-auto pr-0.5">
                         {careers.map((career) => {
                           const accent = getClubAccent(career.currentClub);
                           const monogram = getClubMonogram(career.currentClub);
@@ -650,7 +678,7 @@ export function SettingsModal({
                                     onSelectCareer(career.id);
                                   }
                                 }}
-                                className="w-full min-h-[54px] flex items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-[#0B1222] px-3 py-2 text-left transition-colors hover:border-blue-500/45 hover:bg-white/[0.06]"
+                                className="w-full min-h-[52px] flex items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-[#0B1222] px-3 py-2 text-left transition-colors hover:border-blue-500/45 hover:bg-white/[0.06]"
                               >
                                 <div className="flex items-center gap-2.5 min-w-0">
                                   {career.playerPhoto ? (
@@ -704,39 +732,88 @@ export function SettingsModal({
                     )}
                   </div>
 
-                  {/* Account Controls */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-                    <button
-                      type="button"
-                      disabled={verifying}
-                      onClick={() => void handleVerifyAccount()}
-                      className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-[#0B1222] px-3.5 text-xs font-semibold text-slate-200 transition-colors hover:bg-white/[0.08] disabled:opacity-50"
-                    >
-                      {verifying ? (
-                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                      ) : (
-                        <RefreshCw className="h-4 w-4" aria-hidden="true" />
-                      )}
-                      <span>Verificar sessão</span>
-                    </button>
-
-                    {onLogoutSynapse && (
+                  {/* Account Actions & Remove Account */}
+                  <div className="rounded-2xl border border-white/[0.08] bg-[#0B1222]/60 p-3.5 space-y-2.5">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <button
                         type="button"
-                        onClick={() => {
-                          onClose();
-                          onLogoutSynapse();
-                        }}
-                        className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/15 px-3.5 text-xs font-bold text-rose-200 transition-colors hover:bg-rose-500/25"
+                        disabled={verifying}
+                        onClick={() => void handleVerifyAccount()}
+                        className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-[#0B1222] px-3.5 text-xs font-semibold text-slate-200 transition-colors hover:bg-white/[0.08] disabled:opacity-50"
                       >
-                        <LogOut className="h-4 w-4" aria-hidden="true" />
-                        <span>Sair / Trocar conta</span>
+                        {verifying ? (
+                          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                        ) : (
+                          <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                        )}
+                        <span>Verificar sessão</span>
                       </button>
+
+                      {onLogoutSynapse && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onClose();
+                            onLogoutSynapse();
+                          }}
+                          className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-[#0B1222] px-3.5 text-xs font-semibold text-slate-200 transition-colors hover:bg-white/[0.08]"
+                        >
+                          <LogOut className="h-4 w-4" aria-hidden="true" />
+                          <span>Sair da conta</span>
+                        </button>
+                      )}
+                    </div>
+
+                    {onRemoveAccount && !confirmRemoveAccount && (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmRemoveAccount(true)}
+                        className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 text-xs font-bold text-rose-300 transition-colors hover:bg-rose-500/20"
+                      >
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
+                        <span>Remover conta deste aparelho</span>
+                      </button>
+                    )}
+
+                    {onRemoveAccount && confirmRemoveAccount && (
+                      <div
+                        role="group"
+                        aria-label="Confirmar remoção da conta"
+                        className="rounded-xl border border-rose-500/35 bg-rose-500/10 p-3 space-y-2.5"
+                      >
+                        <p className="text-xs text-rose-200 leading-relaxed">
+                          Isso desconectará sua conta Synapse e apagará os{' '}
+                          {careers.length === 1
+                            ? 'dados do jogador salvo'
+                            : `dados dos ${careers.length} jogadores salvos`}{' '}
+                          neste aparelho.
+                        </p>
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setConfirmRemoveAccount(false)}
+                            className="min-h-[40px] rounded-lg border border-white/10 bg-[#0B1222] px-3 text-xs font-semibold text-slate-200 hover:bg-white/[0.08]"
+                          >
+                            Cancelar
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setConfirmRemoveAccount(false);
+                              onClose();
+                              onRemoveAccount();
+                            }}
+                            className="min-h-[40px] rounded-lg bg-rose-600 px-3 text-xs font-bold text-white hover:bg-rose-500"
+                          >
+                            Confirmar remoção
+                          </button>
+                        </div>
+                      </div>
                     )}
                   </div>
                 </>
               ) : (
-                <div className="rounded-2xl border border-white/10 bg-[#0B1222] p-5 text-center space-y-3">
+                <div className="rounded-2xl border border-white/10 bg-[#0B1222] p-6 text-center space-y-3">
                   <ShieldCheck className="mx-auto h-7 w-7 text-blue-400" aria-hidden="true" />
                   <div className="space-y-1">
                     <p className="text-sm font-bold text-white">Nenhuma conta conectada</p>

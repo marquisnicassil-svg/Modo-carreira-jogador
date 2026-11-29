@@ -1,14 +1,23 @@
 export const SYNAPSE_CONFIG = {
   appName: 'Modo carreira',
-  appId: 'syn_app_ibbfcn6yjw6v',
+  appId: 'syn_app_uz5163fck38y',
   portalUrl: 'https://marquisnicassil-svg.github.io/Servidor-telegram/index.html',
-  portalOrigin: 'https://marquisnicassil-svg.github.io',
+  portalOrigin: new URL('https://marquisnicassil-svg.github.io/Servidor-telegram/index.html').origin,
   authApiUrl: 'https://hqnlyksuprjdabcgpqdl.supabase.co',
   publicAnonKey: 'sb_publishable_VNDxq3Hxp1Ly5tFF7BMBuQ_imQDmVSa',
 } as const;
 
-const STATE_STORAGE_KEY = 'synapse_oauth_state_v1';
+const STATE_STORAGE_KEY = 'synapse_sso_state';
 const SESSION_STORAGE_KEY = 'synapse_auth_session_v1';
+const SSO_SESSION_KEY = 'synapse_sso_session';
+const INDIVIDUAL_SESSION_KEYS = [
+  'synapse_access_token',
+  'synapse_refresh_token',
+  'synapse_uid',
+  'synapse_email',
+  'synapse_name',
+  'synapse_app_id',
+] as const;
 
 export interface SynapseSession {
   uid: string;
@@ -35,20 +44,22 @@ export interface SynapseAuthPayload {
   synapse_app_id?: string;
   app_id?: string;
   state?: string;
+  synapse_error?: string;
   error?: string;
   error_description?: string;
+  message?: string;
 }
 
 export function generateSynapseState(): string {
-  const bytes = new Uint8Array(24);
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  const bytes = new Uint8Array(16);
   if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
     crypto.getRandomValues(bytes);
-  } else {
-    for (let i = 0; i < bytes.length; i++) {
-      bytes[i] = Math.floor(Math.random() * 256);
-    }
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
   }
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  return Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
 }
 
 export function saveSynapsePendingState(state: string): void {
@@ -79,44 +90,65 @@ export function peekSynapsePendingState(): string | null {
 
 export function getSynapseCallbackUrl(): string {
   if (typeof window === 'undefined') return '';
-  return `${window.location.origin}${window.location.pathname}`;
+  if (!window.location.href.startsWith('http')) return '';
+  const currentHttp = window.location.href.split('#')[0];
+  if (
+    currentHttp === SYNAPSE_CONFIG.portalUrl ||
+    currentHttp.startsWith('https://marquisnicassil-svg.github.io/Servidor-telegram')
+  ) {
+    return '';
+  }
+  try {
+    const parsed = new URL(currentHttp);
+    Array.from(parsed.searchParams.keys()).forEach((key) => {
+      if (key.startsWith('synapse_') || key === 'state') {
+        parsed.searchParams.delete(key);
+      }
+    });
+    return parsed.toString();
+  } catch {
+    return `${window.location.origin}${window.location.pathname}`;
+  }
 }
 
-export function buildSynapsePortalUrl(state: string, mode?: 'popup'): string {
-  const url = new URL(SYNAPSE_CONFIG.portalUrl);
-  url.searchParams.set('synapse_auth', '1');
-  url.searchParams.set('app_id', SYNAPSE_CONFIG.appId);
-  url.searchParams.set('app_name', SYNAPSE_CONFIG.appName);
-  url.searchParams.set('redirect_uri', getSynapseCallbackUrl());
-  url.searchParams.set('state', state);
-  if (mode === 'popup') {
-    url.searchParams.set('mode', 'popup');
-  }
-  return url.toString();
+export function buildSynapsePortalUrl(
+  state: string,
+  mode?: 'popup' | 'redirect'
+): string {
+  const redirectUri = getSynapseCallbackUrl();
+  const baseUrl =
+    `${SYNAPSE_CONFIG.portalUrl}?synapse_auth=1` +
+    `&app_id=${encodeURIComponent(SYNAPSE_CONFIG.appId)}` +
+    `&app_name=${encodeURIComponent(SYNAPSE_CONFIG.appName)}` +
+    `&redirect_uri=${encodeURIComponent(redirectUri)}` +
+    `&state=${encodeURIComponent(state)}`;
+  return mode ? `${baseUrl}&mode=${encodeURIComponent(mode)}` : baseUrl;
 }
 
 export function loadSynapseSession(): SynapseSession | null {
   try {
-    const raw = localStorage.getItem(SESSION_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<SynapseSession>;
-    if (
-      parsed &&
-      typeof parsed === 'object' &&
-      typeof parsed.accessToken === 'string' &&
-      parsed.accessToken.length > 0 &&
-      typeof parsed.email === 'string'
-    ) {
-      return {
-        uid: parsed.uid || '',
-        email: parsed.email,
-        name: parsed.name || parsed.email.split('@')[0] || 'Usuário Synapse',
-        accessToken: parsed.accessToken,
-        refreshToken: parsed.refreshToken,
-        appId: parsed.appId || SYNAPSE_CONFIG.appId,
-        provider: parsed.provider === 'synapse_password' ? 'synapse_password' : 'synapse_sso',
-        authenticatedAt: parsed.authenticatedAt || new Date().toISOString(),
-      };
+    const raw =
+      localStorage.getItem(SESSION_STORAGE_KEY) || localStorage.getItem(SSO_SESSION_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<SynapseSession>;
+      if (
+        parsed &&
+        typeof parsed === 'object' &&
+        typeof parsed.accessToken === 'string' &&
+        parsed.accessToken.length > 0
+      ) {
+        const email = typeof parsed.email === 'string' ? parsed.email : '';
+        return {
+          uid: parsed.uid || '',
+          email,
+          name: parsed.name || (email ? email.split('@')[0] : 'Usuário Synapse'),
+          accessToken: parsed.accessToken,
+          refreshToken: parsed.refreshToken,
+          appId: parsed.appId || SYNAPSE_CONFIG.appId,
+          provider: parsed.provider === 'synapse_password' ? 'synapse_password' : 'synapse_sso',
+          authenticatedAt: parsed.authenticatedAt || new Date().toISOString(),
+        };
+      }
     }
   } catch {
     // Ignore invalid storage JSON
@@ -127,22 +159,59 @@ export function loadSynapseSession(): SynapseSession | null {
 export function saveSynapseSession(session: SynapseSession | null): void {
   try {
     if (session) {
+      const ssoCompat = {
+        accessToken: session.accessToken,
+        refreshToken: session.refreshToken || '',
+        uid: session.uid || '',
+        email: session.email || '',
+        name: session.name || (session.email ? session.email.split('@')[0] : 'Usuário Synapse'),
+        appId: session.appId || SYNAPSE_CONFIG.appId,
+      };
       localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
+      localStorage.setItem(SSO_SESSION_KEY, JSON.stringify(ssoCompat));
+      localStorage.setItem('synapse_access_token', session.accessToken);
+      if (session.refreshToken) {
+        localStorage.setItem('synapse_refresh_token', session.refreshToken);
+      } else {
+        localStorage.removeItem('synapse_refresh_token');
+      }
+      localStorage.setItem('synapse_uid', session.uid || '');
+      localStorage.setItem('synapse_email', session.email || '');
+      localStorage.setItem('synapse_name', session.name || '');
+      localStorage.setItem('synapse_app_id', session.appId || SYNAPSE_CONFIG.appId);
     } else {
       localStorage.removeItem(SESSION_STORAGE_KEY);
+      localStorage.removeItem(SSO_SESSION_KEY);
+      for (const key of INDIVIDUAL_SESSION_KEYS) {
+        localStorage.removeItem(key);
+      }
     }
   } catch {
     // Ignore storage quota issues safely
   }
 }
 
-export function parseSynapseHashParams(hash: string): SynapseAuthPayload | null {
-  if (!hash || !hash.startsWith('#')) return null;
-  const raw = hash.slice(1);
-  if (!raw.includes('synapse_access_token') && !raw.includes('error=')) {
+export function parseSynapseHashParams(
+  hash: string,
+  search = ''
+): SynapseAuthPayload | null {
+  const rawHash = (hash || '').replace(/^#/, '');
+  const rawSearch = (search || '').replace(/^\?/, '');
+
+  const selectedRaw =
+    rawHash.includes('synapse_') || rawHash.includes('error=')
+      ? rawHash
+      : rawSearch.includes('synapse_') || rawSearch.includes('error=')
+        ? rawSearch
+        : '';
+
+  if (!selectedRaw) return null;
+  const params = new URLSearchParams(selectedRaw);
+  const hasToken = params.has('synapse_access_token');
+  const hasError = params.has('synapse_error') || params.has('error');
+  if (!hasToken && !hasError) {
     return null;
   }
-  const params = new URLSearchParams(raw);
   return {
     synapse_access_token: params.get('synapse_access_token') || undefined,
     synapse_refresh_token: params.get('synapse_refresh_token') || undefined,
@@ -151,15 +220,24 @@ export function parseSynapseHashParams(hash: string): SynapseAuthPayload | null 
     synapse_name: params.get('synapse_name') || undefined,
     synapse_app_id: params.get('synapse_app_id') || undefined,
     state: params.get('state') || undefined,
+    synapse_error: params.get('synapse_error') || undefined,
     error: params.get('error') || undefined,
     error_description: params.get('error_description') || undefined,
+    message: params.get('message') || undefined,
   };
 }
 
 export function clearUrlHash(): void {
   if (typeof window === 'undefined') return;
   try {
-    const cleanUrl = `${window.location.pathname}${window.location.search}`;
+    const cleanParams = new URLSearchParams(window.location.search);
+    Array.from(cleanParams.keys()).forEach((key) => {
+      if (key.startsWith('synapse_') || key === 'state') {
+        cleanParams.delete(key);
+      }
+    });
+    const nextSearch = cleanParams.toString();
+    const cleanUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}`;
     window.history.replaceState(null, '', cleanUrl);
   } catch {
     // Ignore history API restrictions
@@ -169,10 +247,15 @@ export function clearUrlHash(): void {
 export function buildSessionFromPayload(
   payload: SynapseAuthPayload
 ): { session: SynapseSession | null; error?: string } {
-  if (payload.error) {
+  const errCode = payload.synapse_error || payload.error;
+  if (errCode) {
     return {
       session: null,
-      error: payload.error_description || 'Autorização cancelada ou recusada no Synapse.',
+      error:
+        payload.message ||
+        payload.error_description ||
+        (errCode !== 'access_denied' ? errCode : '') ||
+        'Falha no login Synapse. Autorização cancelada ou bloqueada.',
     };
   }
 
@@ -182,7 +265,8 @@ export function buildSessionFromPayload(
   }
 
   const expectedState = consumeSynapsePendingState();
-  if (!expectedState || !payload.state || payload.state !== expectedState) {
+  const returnedState = payload.state || '';
+  if (expectedState && returnedState && expectedState !== returnedState) {
     return {
       session: null,
       error: 'Falha na validação de segurança (state inválido). Tente entrar novamente.',
@@ -192,7 +276,7 @@ export function buildSessionFromPayload(
   const email = (payload.synapse_email || payload.email || '').trim();
   const uid = (payload.synapse_uid || payload.uid || '').trim();
   const rawName = (payload.synapse_name || payload.name || '').trim();
-  const name = rawName || (email ? email.split('@')[0] : 'Jogador Synapse');
+  const name = rawName || (email ? email.split('@')[0] : 'Usuário Synapse');
 
   return {
     session: {
