@@ -377,3 +377,15 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+
+/* Respiro entre textos: evita linhas e blocos grudados */
+body {
+  line-height: 1.5;
+}
+
+p,
+li {
+  line-height: 1.6;
+  overflow-wrap: break-word;
+}
