@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowLeft,
@@ -31,7 +31,7 @@ interface HomeDashboardProps {
   onContinueCareer: (id: string) => void;
   onOpenNewCareer: () => void;
   onCompareCareers?: () => void;
-  onImportCareers: (imported: CareerProfile[]) => void;
+  onImportCareers: (imported: CareerProfile[]) => void;   onConfirmExportChange?: (open: boolean) => void;
 }
 
 export function HomeDashboard({
@@ -41,7 +41,7 @@ export function HomeDashboard({
   onContinueCareer,
   onOpenNewCareer,
   onCompareCareers,
-  onImportCareers,
+  onImportCareers, onConfirmExportChange,
 }: HomeDashboardProps) {
   const [internalMode, setInternalMode] = useState<HomeScreenMode>('menu');
   const mode = controlledMode ?? internalMode;
@@ -54,7 +54,7 @@ export function HomeDashboard({
   };
   const [backupFeedback, setBackupFeedback] = useState<string | null>(null);
   const [menuFeedback, setMenuFeedback] = useState<string | null>(null);
-  const [confirmExport, setConfirmExport] = useState(false);
+  const [confirmExport, setConfirmExport] = useState(false);   useEffect(() => { onConfirmExportChange?.(confirmExport); }, [confirmExport, onConfirmExportChange]);   useEffect(() => () => onConfirmExportChange?.(false), [onConfirmExportChange]);
   const [showPasteBox, setShowPasteBox] = useState(false);
   const [pastedJson, setPastedJson] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
