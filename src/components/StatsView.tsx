@@ -1534,7 +1534,7 @@ export function StatsView({ career, onSelectSeasonFromTimeline }: StatsViewProps
             </section>
           </motion.div>
         )}
-      </AnimatePresence>
+      </AnimatePresence>       <div aria-hidden="true" className="h-24 md:hidden" />
     </div>
   );
 }
