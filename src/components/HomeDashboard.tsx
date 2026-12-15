@@ -255,7 +255,7 @@ export function HomeDashboard({
                 Backup JSON
               </h1>
               <p className="text-xs text-slate-400">
-                Exporte ou importe seu arquivo de backup
+                Exporte ou importe seu arquivo de backup{careers.length === 0 && (<span className="mt-2 block text-[11px] leading-relaxed text-slate-400">Você ainda não tem uma carreira criada, por isso Exportar Backup e Copiar JSON ainda não aparecem: eles só ficam disponíveis depois que você criar uma carreira. Por enquanto, você já pode usar Importar Arquivo ou Colar JSON.</span>)}
               </p>
             </div>
           </div>
