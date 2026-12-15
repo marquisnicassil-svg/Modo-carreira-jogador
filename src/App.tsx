@@ -199,7 +199,7 @@ export default function App() {
     });
   }, [initialAuthSession]);
 
-  const handleLogoutAccount = () => { if (guestMode) { try { window.localStorage.removeItem('modo_carreira_visitante_v1'); } catch { /* ignore */ } setGuestMode(false); setShowSettingsModal(false); showToast('Você saiu do modo visitante.'); announce('Modo visitante encerrado'); return; }
+  const handleGuestEnter = () => { try { window.localStorage.setItem('modo_carreira_visitante_v1', '1'); } catch { void 0; } setGuestMode(true); showToast('Modo visitante: dados separados, só neste aparelho.'); };   const handleLogoutAccount = () => { if (guestMode) { try { window.localStorage.removeItem('modo_carreira_visitante_v1'); } catch { void 0; } setGuestMode(false); setShowSettingsModal(false); showToast('Você saiu do modo visitante.'); announce('Modo visitante encerrado'); return; }
     setAuthSession(null);
     showToast('Você saiu da sua conta.');
     announce('Desconectado da conta');
@@ -900,8 +900,8 @@ export default function App() {
         {!authSession && !guestMode ? (
           <LoginScreen
             toastMessage={bannerToast}
-            onGuestEnter={() => { try { window.localStorage.setItem('modo_carreira_visitante_v1', '1'); } catch { /* ignore */ } setGuestMode(true); showToast('Modo visitante: dados separados, só neste aparelho.'); }}             onAuthenticated={(nextSession) => {
-              onAuthenticated={(nextSession) => { setAuthSession(nextSession); setGuestMode(false); try { window.localStorage.removeItem('modo_carreira_visitante_v1'); } catch { /* ignore */ }
+            onGuestEnter={handleGuestEnter}
+              onAuthenticated={(nextSession) => { setAuthSession(nextSession); setGuestMode(false); try { window.localStorage.removeItem('modo_carreira_visitante_v1'); } catch { void 0; }
               showToast(`Conectado como ${nextSession.name}.`);
               announce(`Conectado como ${nextSession.name}`);
             }}
