@@ -87,7 +87,7 @@ export default function App() {
   const [showExitConfirmModal, setShowExitConfirmModal] = useState(false);
   const [bannerToast, setBannerToast] = useState<string | null>(null);
   const [srAnnouncement, setSrAnnouncement] = useState('');
-  const [showSplash, setShowSplash] = useState(initialSettings.showSplashIntro);
+  const [showSplash, setShowSplash] = useState(initialSettings.showSplashIntro);   const [backupConfirmOpen, setBackupConfirmOpen] = useState(false);
   const [showHomeDashboard, setShowHomeDashboard] = useState(true);
   const [homeMode, setHomeMode] = useState<HomeScreenMode>('menu');
   const [navHistory, setNavHistory] = useState<NavEntry[]>([]);
@@ -911,7 +911,7 @@ export default function App() {
           />
         ) : (
           <>
-            <HeaderNav
+            {!backupConfirmOpen && (<HeaderNav
               activeTab={activeTab}
               onSelectTab={(tab) => {
                 pushCurrentToHistory({ isHome: false, tab });
@@ -937,7 +937,7 @@ export default function App() {
               playerName={activeCareer ? activeCareer.playerName : 'Sem jogador'}
             />
 
-            {/* Main Content Container (padded at bottom on mobile for thumb nav bar + safe area) */}
+            )}{/* Main Content Container (padded at bottom on mobile for thumb nav bar + safe area) */}
             <main className="mc-main-container mx-auto w-full max-w-6xl flex-1 px-4 pt-4 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] md:px-6 md:pt-6 md:pb-12 space-y-6">
               <AnimatePresence>
                 {bannerToast && (
@@ -991,7 +991,7 @@ export default function App() {
                       onContinueCareer={handleSelectCareer}
                       onOpenNewCareer={() => setShowNewCareerModal(true)}
                       onCompareCareers={() => setShowCompareModal(true)}
-                      onImportCareers={handleImportCareers}
+                      onImportCareers={handleImportCareers}                   onConfirmExportChange={setBackupConfirmOpen}
                     />
                   ) : activeTab === 'saves' ? (
                     <SavesView
