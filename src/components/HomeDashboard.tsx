@@ -270,7 +270,7 @@ export function HomeDashboard({
             </div>
           )}
 
-          <div className="mt-5 flex flex-col sm:flex-row gap-3">
+          <div className={confirmExport ? 'hidden' : 'mt-5 flex flex-col sm:flex-row gap-3'}>
             {careers.length > 0 && !confirmExport && (
               <motion.button
                 type="button"
@@ -316,7 +316,7 @@ export function HomeDashboard({
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -4 }}
                 transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-                className="mt-3 rounded-xl border border-blue-500/30 bg-blue-600/10 p-3.5 space-y-3"
+                className="mt-3 rounded-xl border border-blue-400/40 bg-[#0B1222] p-3.5 space-y-3 shadow-lg shadow-black/30"
               >
                 <p className="text-xs sm:text-sm text-blue-100 font-medium">
                   Deseja confirmar e gerar o backup de {careers.length}{' '}
@@ -327,7 +327,7 @@ export function HomeDashboard({
                     type="button"
                     whileTap={{ scale: 0.97 }}
                     onClick={() => setConfirmExport(false)}
-                    className="min-h-[44px] rounded-xl border border-white/10 bg-white/[0.05] px-4 text-xs font-semibold text-slate-200 hover:bg-white/[0.1]"
+                    className="min-h-[44px] rounded-xl border border-white/15 bg-[#11192D] px-4 text-xs font-semibold text-slate-100 hover:bg-[#16213A]"
                   >
                     Cancelar
                   </motion.button>
@@ -347,7 +347,7 @@ export function HomeDashboard({
             )}
           </AnimatePresence>
 
-          <div className="mt-3 flex flex-wrap gap-2">
+          <div className={confirmExport ? 'hidden' : 'mt-3 flex flex-wrap gap-2'}>
             {careers.length > 0 && (
               <motion.button
                 type="button"
@@ -370,7 +370,7 @@ export function HomeDashboard({
             </motion.button>
           </div>
 
-          {showPasteBox && (
+          {showPasteBox && !confirmExport && (
             <div className="mt-3 space-y-2.5 rounded-xl border border-white/10 bg-[#0B1222] p-3">
               <textarea
                 rows={4}
