@@ -1,10 +1,9 @@
 import { useState } from 'react';
 import { motion } from 'motion/react';
 import {
-  ArrowRight,
+  AlertCircle,
   Award,
   BarChart3,
-  ExternalLink,
   Eye,
   EyeOff,
   Loader2,
@@ -17,18 +16,15 @@ import {
   UserPlus,
 } from 'lucide-react';
 import {
-  signInWithSynapsePassword,
-  signUpWithSynapsePassword,
-  SynapseSession,
-} from '../utils/synapseAuth';
+  AuthSession,
+  isValidEmailAddress,
+  signInWithEmailPassword,
+  signUpWithEmailPassword,
+} from '../utils/auth';
 
 interface LoginScreenProps {
-  ssoWaiting: boolean;
-  ssoPopupBlocked: boolean;
-  externalError: string | null;
   toastMessage?: string | null;
-  onStartSynapseSso: (mode: 'popup' | 'redirect') => void;
-  onAuthenticated: (session: SynapseSession) => void;
+  onAuthenticated: (session: AuthSession) => void;
 }
 
 type AuthFormMode = 'login' | 'signup';
@@ -47,18 +43,11 @@ const HIGHLIGHTS = [
   {
     icon: ShieldCheck,
     title: 'Salvo na sua Conta',
-    desc: 'Seus jogadores e carreiras organizados no seu perfil Synapse.',
+    desc: 'Seus jogadores e carreiras organizados em sua conta.',
   },
 ] as const;
 
-export function LoginScreen({
-  ssoWaiting,
-  ssoPopupBlocked,
-  externalError,
-  toastMessage,
-  onStartSynapseSso,
-  onAuthenticated,
-}: LoginScreenProps) {
+export function LoginScreen({ toastMessage, onAuthenticated }: LoginScreenProps) {
   const [formMode, setFormMode] = useState<AuthFormMode>('login');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -66,21 +55,41 @@ export function LoginScreen({
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [invalidField, setInvalidField] = useState<'email' | 'password' | 'both' | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
-
-  const displayedError = errorMsg || externalError;
 
   const handleSubmitForm = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
+    setInvalidField(null);
     setInfoMsg(null);
+
+    if (!isValidEmailAddress(email)) {
+      setErrorMsg('E-mail inválido. Informe um endereço de e-mail válido.');
+      setInvalidField('email');
+      return;
+    }
+
+    if (!password) {
+      setErrorMsg('Informe sua senha para continuar.');
+      setInvalidField('password');
+      return;
+    }
+
+    if (formMode === 'signup' && password.length < 6) {
+      setErrorMsg('A senha precisa ter pelo menos 6 caracteres.');
+      setInvalidField('password');
+      return;
+    }
+
     setLoading(true);
 
     if (formMode === 'login') {
-      const result = await signInWithSynapsePassword(email, password);
+      const result = await signInWithEmailPassword(email, password);
       setLoading(false);
       if (result.error) {
         setErrorMsg(result.error);
+        setInvalidField(result.error.toLowerCase().includes('e-mail ou senha') ? 'both' : 'email');
         return;
       }
       if (result.session) {
@@ -89,10 +98,11 @@ export function LoginScreen({
       return;
     }
 
-    const result = await signUpWithSynapsePassword(email, password, name);
+    const result = await signUpWithEmailPassword(email, password, name);
     setLoading(false);
     if (result.error) {
       setErrorMsg(result.error);
+      setInvalidField(result.error.toLowerCase().includes('senha') ? 'password' : 'email');
       return;
     }
     if (result.requiresEmailConfirmation) {
@@ -138,7 +148,7 @@ export function LoginScreen({
       </div>
 
       {/* Main Centered Container (fits comfortably in viewport without scrolling) */}
-      <main className="relative z-10 w-full flex flex-col items-center justify-center px-4 py-3 sm:py-6 pt-[calc(0.75rem+env(safe-area-inset-top,0px))] pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))]">
+      <main className="relative z-10 w-full flex flex-col items-center justify-center px-4 py-4 sm:py-6 pt-[calc(0.75rem+env(safe-area-inset-top,0px))] pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))]">
         {toastMessage && (
           <div
             role="status"
@@ -149,8 +159,8 @@ export function LoginScreen({
           </div>
         )}
 
-        <div className="w-full max-w-4xl grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-6 lg:gap-8 items-center">
-          {/* Brand & Showcase Column (compact header bar on mobile, editorial showcase on desktop) */}
+        <div className="w-full max-w-4xl grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 lg:gap-8 items-center">
+          {/* Brand & Showcase Column */}
           <motion.div
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
@@ -182,7 +192,7 @@ export function LoginScreen({
                 Cada temporada, cada taça no seu histórico
               </h1>
               <p className="text-sm text-slate-400 leading-relaxed">
-                Entre com sua conta Synapse para salvar e gerenciar suas carreiras em um só lugar.
+                Entre ou crie uma conta com seu e-mail para salvar e gerenciar suas carreiras.
               </p>
             </div>
 
@@ -226,7 +236,7 @@ export function LoginScreen({
             {/* Accent Header Strip */}
             <div className="h-1 w-full bg-blue-600" aria-hidden="true" />
 
-            <div className="p-4 sm:p-6 space-y-3.5">
+            <div className="p-4 sm:p-6 space-y-4">
               {/* Top Section: Header + Mode Switcher */}
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
                 <div>
@@ -237,14 +247,14 @@ export function LoginScreen({
                     {formMode === 'login' ? 'Acessar Conta' : 'Criar Conta'}
                   </h2>
                   <p className="mt-1 text-xs text-slate-400">
-                    Use seu e-mail e senha Synapse
+                    Use seu e-mail e senha para continuar
                   </p>
                 </div>
 
-                {/* Direct Email / Password Mode Tabs */}
+                {/* Email / Password Mode Tabs */}
                 <div
                   role="tablist"
-                  aria-label="Entrar ou criar conta Synapse"
+                  aria-label="Entrar ou criar conta com e-mail"
                   className="grid grid-cols-2 gap-1 rounded-xl border border-white/[0.08] bg-[#0B1222] p-1 sm:w-52 shrink-0"
                 >
                   <button
@@ -254,6 +264,7 @@ export function LoginScreen({
                     onClick={() => {
                       setFormMode('login');
                       setErrorMsg(null);
+                      setInvalidField(null);
                       setInfoMsg(null);
                     }}
                     className={`min-h-[38px] px-3 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
@@ -271,6 +282,7 @@ export function LoginScreen({
                     onClick={() => {
                       setFormMode('signup');
                       setErrorMsg(null);
+                      setInvalidField(null);
                       setInfoMsg(null);
                     }}
                     className={`min-h-[38px] px-3 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
@@ -284,12 +296,13 @@ export function LoginScreen({
                 </div>
               </div>
 
-              {displayedError && (
+              {errorMsg && (
                 <div
                   role="alert"
-                  className="rounded-xl border border-rose-500/35 bg-rose-500/15 px-3 py-2 text-xs font-medium text-rose-200"
+                  className="flex items-start gap-2 rounded-xl border border-red-500/60 bg-red-500/15 px-3 py-2.5 text-xs font-semibold text-red-400"
                 >
-                  {displayedError}
+                  <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-red-400" aria-hidden="true" />
+                  <span>{errorMsg}</span>
                 </div>
               )}
 
@@ -302,8 +315,12 @@ export function LoginScreen({
                 </div>
               )}
 
-              {/* Email / Password Form (Top) */}
-              <form onSubmit={(e) => void handleSubmitForm(e)} className="space-y-2.5 sm:space-y-3">
+              {/* Email / Password Form */}
+              <form
+                noValidate
+                onSubmit={(e) => void handleSubmitForm(e)}
+                className="space-y-3"
+              >
                 {formMode === 'signup' ? (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <div className="space-y-1">
@@ -335,7 +352,7 @@ export function LoginScreen({
                         htmlFor="login-screen-email"
                         className="block text-[11px] font-semibold text-slate-300"
                       >
-                        E-mail Synapse
+                        E-mail
                       </label>
                       <div className="relative">
                         <Mail
@@ -347,10 +364,21 @@ export function LoginScreen({
                           type="email"
                           required
                           autoComplete="email"
+                          aria-invalid={invalidField === 'email' || invalidField === 'both'}
                           value={email}
-                          onChange={(e) => setEmail(e.target.value)}
+                          onChange={(e) => {
+                            setEmail(e.target.value);
+                            if (errorMsg) {
+                              setErrorMsg(null);
+                              setInvalidField(null);
+                            }
+                          }}
                           placeholder="voce@exemplo.com"
-                          className="w-full min-h-[44px] rounded-xl border border-white/10 bg-[#0B1222] pl-9 pr-3 text-sm text-white placeholder:text-slate-500 focus:border-blue-500 focus:outline-none"
+                          className={`w-full min-h-[44px] rounded-xl border bg-[#0B1222] pl-9 pr-3 text-sm text-white placeholder:text-slate-500 focus:outline-none ${
+                            invalidField === 'email' || invalidField === 'both'
+                              ? 'border-red-500/80 focus:border-red-500'
+                              : 'border-white/10 focus:border-blue-500'
+                          }`}
                         />
                       </div>
                     </div>
@@ -361,7 +389,7 @@ export function LoginScreen({
                       htmlFor="login-screen-email"
                       className="block text-xs font-semibold text-slate-300"
                     >
-                      E-mail Synapse
+                      E-mail
                     </label>
                     <div className="relative">
                       <Mail
@@ -373,10 +401,21 @@ export function LoginScreen({
                         type="email"
                         required
                         autoComplete="email"
+                        aria-invalid={invalidField === 'email' || invalidField === 'both'}
                         value={email}
-                        onChange={(e) => setEmail(e.target.value)}
+                        onChange={(e) => {
+                          setEmail(e.target.value);
+                          if (errorMsg) {
+                            setErrorMsg(null);
+                            setInvalidField(null);
+                          }
+                        }}
                         placeholder="voce@exemplo.com"
-                        className="w-full min-h-[44px] rounded-xl border border-white/10 bg-[#0B1222] pl-10 pr-3.5 text-sm text-white placeholder:text-slate-500 focus:border-blue-500 focus:outline-none"
+                        className={`w-full min-h-[44px] rounded-xl border bg-[#0B1222] pl-10 pr-3.5 text-sm text-white placeholder:text-slate-500 focus:outline-none ${
+                          invalidField === 'email' || invalidField === 'both'
+                            ? 'border-red-500/80 focus:border-red-500'
+                            : 'border-white/10 focus:border-blue-500'
+                        }`}
                       />
                     </div>
                   </div>
@@ -400,10 +439,21 @@ export function LoginScreen({
                       required
                       minLength={formMode === 'signup' ? 6 : 1}
                       autoComplete={formMode === 'login' ? 'current-password' : 'new-password'}
+                      aria-invalid={invalidField === 'password' || invalidField === 'both'}
                       value={password}
-                      onChange={(e) => setPassword(e.target.value)}
+                      onChange={(e) => {
+                        setPassword(e.target.value);
+                        if (errorMsg) {
+                          setErrorMsg(null);
+                          setInvalidField(null);
+                        }
+                      }}
                       placeholder={formMode === 'signup' ? 'Mínimo 6 caracteres' : 'Sua senha'}
-                      className="w-full min-h-[44px] rounded-xl border border-white/10 bg-[#0B1222] pl-10 pr-11 text-sm text-white placeholder:text-slate-500 focus:border-blue-500 focus:outline-none"
+                      className={`w-full min-h-[44px] rounded-xl border bg-[#0B1222] pl-10 pr-11 text-sm text-white placeholder:text-slate-500 focus:outline-none ${
+                        invalidField === 'password' || invalidField === 'both'
+                          ? 'border-red-500/80 focus:border-red-500'
+                          : 'border-white/10 focus:border-blue-500'
+                      }`}
                     />
                     <button
                       type="button"
@@ -424,7 +474,7 @@ export function LoginScreen({
                   type="submit"
                   whileTap={{ scale: 0.985 }}
                   disabled={loading}
-                  className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 text-sm font-bold text-white transition-colors hover:bg-blue-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 disabled:opacity-50"
+                  className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 text-sm font-bold text-white transition-colors hover:bg-blue-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 disabled:opacity-50"
                 >
                   {loading ? (
                     <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -438,56 +488,10 @@ export function LoginScreen({
                       ? 'Conectando...'
                       : formMode === 'login'
                         ? 'Entrar com e-mail'
-                        : 'Criar conta Synapse'}
+                        : 'Criar conta'}
                   </span>
                 </motion.button>
               </form>
-
-              {/* Divider */}
-              <div className="flex items-center gap-3 pt-0.5">
-                <span className="h-px flex-1 bg-white/[0.08]" aria-hidden="true" />
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 whitespace-nowrap">
-                  ou acesso em 1 clique
-                </span>
-                <span className="h-px flex-1 bg-white/[0.08]" aria-hidden="true" />
-              </div>
-
-              {/* Bottom Section: 1-Click Synapse Portal SSO */}
-              <div className="space-y-2">
-                <motion.button
-                  type="button"
-                  whileTap={{ scale: 0.985 }}
-                  onClick={() => {
-                    setErrorMsg(null);
-                    setInfoMsg(null);
-                    onStartSynapseSso('popup');
-                  }}
-                  className="w-full min-h-[48px] inline-flex items-center justify-between gap-3 rounded-xl border border-blue-500/40 bg-[#0B1222] px-4 py-2.5 text-sm font-bold text-white transition-colors hover:border-blue-400 hover:bg-blue-600/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-                >
-                  <span className="inline-flex items-center gap-2.5">
-                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-blue-600/20 text-blue-400">
-                      {ssoWaiting ? (
-                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                      ) : (
-                        <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-                      )}
-                    </span>
-                    <span>{ssoWaiting ? 'Aguardando Synapse...' : 'Entrar com Synapse'}</span>
-                  </span>
-                  <ArrowRight className="h-4 w-4 shrink-0 text-blue-400" aria-hidden="true" />
-                </motion.button>
-
-                {ssoPopupBlocked && (
-                  <button
-                    type="button"
-                    onClick={() => onStartSynapseSso('redirect')}
-                    className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl border border-amber-400/35 bg-amber-500/10 px-4 text-xs font-semibold text-amber-200 transition-colors hover:bg-amber-500/20"
-                  >
-                    <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span>Janela bloqueada · Abrir login em outra aba</span>
-                  </button>
-                )}
-              </div>
             </div>
           </motion.section>
         </div>

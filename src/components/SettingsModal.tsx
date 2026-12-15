@@ -32,7 +32,7 @@ import {
   DefaultCareerTab,
 } from '../types/career';
 import { getClubAccent, getClubMonogram } from '../utils/careerEngine';
-import { fetchSynapseCurrentUser, SynapseSession } from '../utils/synapseAuth';
+import { AuthSession, fetchCurrentUser } from '../utils/auth';
 
 export type SettingsSection = 'aparencia' | 'preferencias' | 'contas';
 
@@ -42,11 +42,11 @@ interface SettingsModalProps {
   onClose: () => void;
   onReplaySplash?: () => void;
   initialSection?: SettingsSection;
-  synapseSession?: SynapseSession | null;
+  authSession?: AuthSession | null;
   careers?: CareerProfile[];
   onSelectCareer?: (id: string) => void;
   onUpdateSessionProfile?: (updates: { uid: string; email: string; name: string }) => void;
-  onLogoutSynapse?: () => void;
+  onLogoutAccount?: () => void;
   onRemoveAccount?: () => void;
 }
 
@@ -110,7 +110,7 @@ const ACCENT_OPTIONS: {
 ];
 
 function getInitials(name: string, email: string): string {
-  const source = (name || email || 'SY').trim();
+  const source = (name || email || 'MC').trim();
   const parts = source.split(/\s+/).filter(Boolean);
   if (parts.length >= 2) {
     return (parts[0][0] + parts[1][0]).toUpperCase();
@@ -124,11 +124,11 @@ export function SettingsModal({
   onClose,
   onReplaySplash,
   initialSection = 'aparencia',
-  synapseSession = null,
+  authSession = null,
   careers = [],
   onSelectCareer,
   onUpdateSessionProfile,
-  onLogoutSynapse,
+  onLogoutAccount,
   onRemoveAccount,
 }: SettingsModalProps) {
   const [activeSection, setActiveSection] = useState<SettingsSection>(initialSection);
@@ -162,10 +162,10 @@ export function SettingsModal({
   );
 
   const handleVerifyAccount = async () => {
-    if (!synapseSession) return;
+    if (!authSession) return;
     setAccountStatus(null);
     setVerifying(true);
-    const verified = await fetchSynapseCurrentUser(synapseSession.accessToken);
+    const verified = await fetchCurrentUser(authSession.accessToken);
     setVerifying(false);
     if (!verified) {
       setAccountStatus({
@@ -177,7 +177,7 @@ export function SettingsModal({
     onUpdateSessionProfile?.(verified);
     setAccountStatus({
       tone: 'ok',
-      text: 'Sessão confirmada com a Central de Contas Synapse.',
+      text: 'Sessão da conta confirmada.',
     });
   };
 
@@ -566,8 +566,8 @@ export function SettingsModal({
           {activeSection === 'contas' && (
             <section aria-labelledby="settings-accounts-heading" className="space-y-4">
               <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-300">
-                <ShieldCheck className="h-3.5 w-3.5 text-blue-400" aria-hidden="true" />
-                <h3 id="settings-accounts-heading">Conta Synapse e Carreiras</h3>
+                <UserCheck className="h-3.5 w-3.5 text-blue-400" aria-hidden="true" />
+                <h3 id="settings-accounts-heading">Conta e Carreiras</h3>
               </div>
 
               {accountStatus && (
@@ -583,18 +583,18 @@ export function SettingsModal({
                 </div>
               )}
 
-              {synapseSession ? (
+              {authSession ? (
                 <>
                   {/* Connected Account Card */}
                   <div className="rounded-2xl border border-emerald-500/25 bg-[#0B1222] p-4 space-y-3">
                     <div className="flex items-center gap-3.5 min-w-0">
                       <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-blue-600 font-display text-lg font-extrabold text-white">
-                        {getInitials(synapseSession.name, synapseSession.email)}
+                        {getInitials(authSession.name, authSession.email)}
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5">
                           <span className="font-display text-lg sm:text-xl font-extrabold text-white truncate">
-                            {synapseSession.name}
+                            {authSession.name}
                           </span>
                           <CheckCircle2
                             className="h-4 w-4 text-emerald-400 shrink-0"
@@ -602,19 +602,10 @@ export function SettingsModal({
                           />
                         </div>
                         <p className="text-xs text-slate-400 truncate">
-                          {synapseSession.email || 'Conta Synapse conectada'}
+                          {authSession.email || 'Conta conectada com e-mail'}
                         </p>
                       </div>
                     </div>
-
-                    {synapseSession.uid && (
-                      <div className="border-t border-white/[0.06] pt-2.5 flex items-center justify-between gap-2 text-[11px] text-slate-400">
-                        <span>ID Synapse</span>
-                        <span className="font-mono-num truncate max-w-[210px] text-slate-300">
-                          {synapseSession.uid}
-                        </span>
-                      </div>
-                    )}
 
                     {/* Account Career Totals */}
                     <div className="grid grid-cols-3 gap-2 border-t border-white/[0.06] pt-3">
@@ -749,12 +740,12 @@ export function SettingsModal({
                         <span>Verificar sessão</span>
                       </button>
 
-                      {onLogoutSynapse && (
+                      {onLogoutAccount && (
                         <button
                           type="button"
                           onClick={() => {
                             onClose();
-                            onLogoutSynapse();
+                            onLogoutAccount();
                           }}
                           className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-[#0B1222] px-3.5 text-xs font-semibold text-slate-200 transition-colors hover:bg-white/[0.08]"
                         >
@@ -782,7 +773,7 @@ export function SettingsModal({
                         className="rounded-xl border border-rose-500/35 bg-rose-500/10 p-3 space-y-2.5"
                       >
                         <p className="text-xs text-rose-200 leading-relaxed">
-                          Isso desconectará sua conta Synapse e apagará os{' '}
+                          Isso encerrará sua sessão e apagará os{' '}
                           {careers.length === 1
                             ? 'dados do jogador salvo'
                             : `dados dos ${careers.length} jogadores salvos`}{' '}
@@ -818,7 +809,7 @@ export function SettingsModal({
                   <div className="space-y-1">
                     <p className="text-sm font-bold text-white">Nenhuma conta conectada</p>
                     <p className="text-xs text-slate-400">
-                      Entre na tela de login inicial para acessar os jogadores e carreiras da sua conta Synapse.
+                      Entre na tela de login inicial com seu e-mail para acessar os jogadores e carreiras da sua conta.
                     </p>
                   </div>
                   <button

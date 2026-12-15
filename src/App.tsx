@@ -33,21 +33,12 @@ import {
   saveAppSettings,
 } from './utils/storage';
 import {
-  buildSessionFromPayload,
-  buildSynapsePortalUrl,
-  clearUrlHash,
-  fetchSynapseCurrentUser,
-  generateSynapseState,
-  getSynapseAccountKey,
-  getSynapseCallbackUrl,
-  loadSynapseSession,
-  parseSynapseHashParams,
-  saveSynapsePendingState,
-  saveSynapseSession,
-  SYNAPSE_CONFIG,
-  SynapseAuthPayload,
-  SynapseSession,
-} from './utils/synapseAuth';
+  AuthSession,
+  fetchCurrentUser,
+  getAuthAccountKey,
+  loadAuthSession,
+  saveAuthSession,
+} from './utils/auth';
 
 interface NavEntry {
   isHome: boolean;
@@ -59,10 +50,10 @@ interface NavEntry {
 
 export default function App() {
   const initialSettings = useMemo(() => loadAppSettings(), []);
-  const initialSynapseSession = useMemo(() => loadSynapseSession(), []);
+  const initialAuthSession = useMemo(() => loadAuthSession(), []);
   const initialAccountKey = useMemo(
-    () => getSynapseAccountKey(initialSynapseSession),
-    [initialSynapseSession]
+    () => getAuthAccountKey(initialAuthSession),
+    [initialAuthSession]
   );
   const initial = useMemo(
     () => loadAccountWorkspace(initialAccountKey),
@@ -72,13 +63,8 @@ export default function App() {
   const [activeCareerId, setActiveCareerId] = useState<string | null>(initial.activeCareerId);
   const [activeTab, setActiveTab] = useState<ActiveTab>('carreira');
   const [appSettings, setAppSettings] = useState<AppSettings>(initialSettings);
-  const [synapseSession, setSynapseSession] = useState<SynapseSession | null>(
-    initialSynapseSession
-  );
-  const accountKey = useMemo(
-    () => getSynapseAccountKey(synapseSession),
-    [synapseSession]
-  );
+  const [authSession, setAuthSession] = useState<AuthSession | null>(initialAuthSession);
+  const accountKey = useMemo(() => getAuthAccountKey(authSession), [authSession]);
 
   const activeCareer = useMemo(
     () =>
@@ -98,9 +84,6 @@ export default function App() {
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [settingsInitialSection, setSettingsInitialSection] =
     useState<SettingsSection>('aparencia');
-  const [ssoWaiting, setSsoWaiting] = useState(false);
-  const [ssoPopupBlocked, setSsoPopupBlocked] = useState(false);
-  const [authExternalError, setAuthExternalError] = useState<string | null>(null);
   const [showExitConfirmModal, setShowExitConfirmModal] = useState(false);
   const [bannerToast, setBannerToast] = useState<string | null>(null);
   const [srAnnouncement, setSrAnnouncement] = useState('');
@@ -111,8 +94,6 @@ export default function App() {
   const [transitionLoader, setTransitionLoader] = useState<TransitionLoaderState | null>(null);
   const allowExitRef = useRef(false);
   const handleBackPressRef = useRef<() => void>(() => {});
-  const ssoPopupRef = useRef<Window | null>(null);
-  const ssoPollTimerRef = useRef<number | null>(null);
   const prevAccountKeyRef = useRef<string | null>(initialAccountKey);
 
   const announce = (msg: string) => {
@@ -198,46 +179,19 @@ export default function App() {
   };
 
   useEffect(() => {
-    saveSynapseSession(synapseSession);
-  }, [synapseSession]);
+    saveAuthSession(authSession);
+  }, [authSession]);
 
-  const stopSsoPolling = () => {
-    if (ssoPollTimerRef.current !== null) {
-      window.clearInterval(ssoPollTimerRef.current);
-      ssoPollTimerRef.current = null;
-    }
-  };
-
-  const applySynapsePayload = (payload: SynapseAuthPayload) => {
-    stopSsoPolling();
-    setSsoWaiting(false);
-    setSsoPopupBlocked(false);
-
-    try {
-      if (ssoPopupRef.current && !ssoPopupRef.current.closed) {
-        ssoPopupRef.current.close();
+  // Verify any stored email account session on mount
+  useEffect(() => {
+    if (!initialAuthSession?.accessToken) return;
+    void fetchCurrentUser(initialAuthSession.accessToken).then((verified) => {
+      if (!verified) {
+        setAuthSession(null);
+        return;
       }
-    } catch {
-      // Ignore cross-origin close restrictions
-    }
-    ssoPopupRef.current = null;
-
-    const { session, error } = buildSessionFromPayload(payload);
-    if (error || !session) {
-      setAuthExternalError(error || 'Não foi possível concluir o login no Synapse.');
-      return;
-    }
-
-    setAuthExternalError(null);
-    setShowSplash(false);
-    setSynapseSession(session);
-    showToast(`Conectado ao Synapse como ${session.name}.`);
-    announce(`Conectado ao Synapse como ${session.name}`);
-
-    void fetchSynapseCurrentUser(session.accessToken).then((verified) => {
-      if (!verified) return;
-      setSynapseSession((prev) => {
-        if (!prev || prev.accessToken !== session.accessToken) return prev;
+      setAuthSession((prev) => {
+        if (!prev || prev.accessToken !== initialAuthSession.accessToken) return prev;
         return {
           ...prev,
           uid: verified.uid || prev.uid,
@@ -246,218 +200,20 @@ export default function App() {
         };
       });
     });
+  }, [initialAuthSession]);
+
+  const handleLogoutAccount = () => {
+    setAuthSession(null);
+    showToast('Você saiu da sua conta.');
+    announce('Desconectado da conta');
   };
 
-  const applySynapsePayloadRef = useRef(applySynapsePayload);
-  applySynapsePayloadRef.current = applySynapsePayload;
-
-  // Handle URL hash/search SSO return on mount & verify any stored Synapse session
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-
-    const hashPayload = parseSynapseHashParams(window.location.hash, window.location.search);
-    if (hashPayload) {
-      // If we are inside an SSO popup that redirected back instead of calling postMessage,
-      // forward the hash/search to the opener window so it validates state and closes the popup.
-      if (window.opener && window.opener !== window) {
-        try {
-          window.opener.postMessage(
-            {
-              type: 'SYNAPSE_AUTH_CALLBACK_HASH',
-              hash: window.location.hash,
-              search: window.location.search,
-            },
-            window.location.origin
-          );
-          clearUrlHash();
-          window.close();
-          return;
-        } catch {
-          // Fall back to processing in current window
-        }
-      }
-
-      clearUrlHash();
-      setShowSplash(false);
-      applySynapsePayloadRef.current(hashPayload);
-      return;
-    }
-
-    if (initialSynapseSession?.accessToken) {
-      void fetchSynapseCurrentUser(initialSynapseSession.accessToken).then((verified) => {
-        if (!verified) {
-          setSynapseSession(null);
-          return;
-        }
-        setSynapseSession((prev) => {
-          if (!prev || prev.accessToken !== initialSynapseSession.accessToken) return prev;
-          return {
-            ...prev,
-            uid: verified.uid || prev.uid,
-            email: verified.email || prev.email,
-            name: verified.name || prev.name,
-          };
-        });
-      });
-    }
-  }, [initialSynapseSession]);
-
-  // Listen for Synapse Portal popup postMessage callback
-  useEffect(() => {
-    const onMessage = (event: MessageEvent) => {
-      if (
-        event.origin === SYNAPSE_CONFIG.portalOrigin &&
-        event.data &&
-        typeof event.data === 'object'
-      ) {
-        if (event.data.type === 'SYNAPSE_AUTH_SUCCESS' && event.data.synapse_access_token) {
-          applySynapsePayloadRef.current(event.data as SynapseAuthPayload);
-          return;
-        }
-        if (event.data.type === 'SYNAPSE_AUTH_ERROR') {
-          stopSsoPolling();
-          setSsoWaiting(false);
-          try {
-            if (ssoPopupRef.current && !ssoPopupRef.current.closed) {
-              ssoPopupRef.current.close();
-            }
-          } catch {
-            // Ignore cross-origin close restrictions
-          }
-          ssoPopupRef.current = null;
-          const msg =
-            typeof event.data.message === 'string' && event.data.message.trim()
-              ? event.data.message.trim()
-              : 'Conexão cancelada ou bloqueada pelo Synapse.';
-          setAuthExternalError(msg);
-          return;
-        }
-      }
-
-      if (
-        event.origin === window.location.origin &&
-        event.data &&
-        typeof event.data === 'object' &&
-        event.data.type === 'SYNAPSE_AUTH_CALLBACK_HASH' &&
-        (typeof event.data.hash === 'string' || typeof event.data.search === 'string')
-      ) {
-        const parsed = parseSynapseHashParams(
-          typeof event.data.hash === 'string' ? event.data.hash : '',
-          typeof event.data.search === 'string' ? event.data.search : ''
-        );
-        if (parsed) {
-          applySynapsePayloadRef.current(parsed);
-        }
-      }
-    };
-
-    window.addEventListener('message', onMessage);
-    return () => {
-      window.removeEventListener('message', onMessage);
-      stopSsoPolling();
-    };
-  }, []);
-
-  const handleStartSynapseSso = (mode: 'popup' | 'redirect') => {
-    setAuthExternalError(null);
-    setSsoPopupBlocked(false);
-
-    const redirectUri = getSynapseCallbackUrl();
-    if (!redirectUri) {
-      setAuthExternalError(
-        'URL de retorno inválida para o login com Synapse. Abra o app por http/https.'
-      );
-      return;
-    }
-
-    const state = generateSynapseState();
-    saveSynapsePendingState(state);
-
-    const startTopOrExternalRedirect = () => {
-      const inIframe = window.self !== window.top;
-      if (inIframe) {
-        try {
-          if (window.top) {
-            window.top.location.href = buildSynapsePortalUrl(state, 'redirect');
-            return;
-          }
-        } catch {
-          const blankWin = window.open(buildSynapsePortalUrl(state, 'popup'), '_blank');
-          if (blankWin && !blankWin.closed) {
-            ssoPopupRef.current = blankWin;
-            setSsoWaiting(true);
-            stopSsoPolling();
-            ssoPollTimerRef.current = window.setInterval(() => {
-              if (!ssoPopupRef.current || ssoPopupRef.current.closed) {
-                stopSsoPolling();
-                ssoPopupRef.current = null;
-                setSsoWaiting(false);
-              }
-            }, 500);
-            return;
-          }
-        }
-        setSsoPopupBlocked(true);
-        showToast('Pop-up bloqueado. Clique no botão abaixo para abrir em nova janela.');
-        return;
-      }
-
-      window.location.assign(buildSynapsePortalUrl(state, 'redirect'));
-    };
-
-    if (mode === 'redirect') {
-      startTopOrExternalRedirect();
-      return;
-    }
-
-    const width = 460;
-    const height = 720;
-    const left = Math.max(0, Math.round(window.screenX + (window.outerWidth - width) / 2));
-    const top = Math.max(0, Math.round(window.screenY + (window.outerHeight - height) / 2));
-    const popup = window.open(
-      buildSynapsePortalUrl(state, 'popup'),
-      'synapse_sso_login',
-      `width=${width},height=${height},left=${left},top=${top},menubar=no,toolbar=no`
-    );
-
-    if (!popup || popup.closed) {
-      setSsoWaiting(false);
-      startTopOrExternalRedirect();
-      return;
-    }
-
-    ssoPopupRef.current = popup;
-    setSsoWaiting(true);
-    stopSsoPolling();
-    ssoPollTimerRef.current = window.setInterval(() => {
-      if (!ssoPopupRef.current || ssoPopupRef.current.closed) {
-        stopSsoPolling();
-        ssoPopupRef.current = null;
-        setSsoWaiting(false);
-      }
-    }, 500);
-  };
-
-  const handleLogoutSynapse = () => {
-    stopSsoPolling();
-    setSsoWaiting(false);
-    setSsoPopupBlocked(false);
-    setAuthExternalError(null);
-    setSynapseSession(null);
-    showToast('Você saiu da sua conta Synapse.');
-    announce('Desconectado da conta Synapse');
-  };
-
-  const handleRemoveSynapseAccount = () => {
+  const handleRemoveAccount = () => {
     const keyToRemove = accountKey;
-    stopSsoPolling();
-    setSsoWaiting(false);
-    setSsoPopupBlocked(false);
-    setAuthExternalError(null);
     removeAccountWorkspace(keyToRemove);
     setCareers([]);
     setActiveCareerId(null);
-    setSynapseSession(null);
+    setAuthSession(null);
     showToast('Conta e dados salvos removidos deste aparelho.');
     announce('Conta removida deste aparelho');
   };
@@ -1144,18 +900,13 @@ export default function App() {
           {transitionLoader && <TransitionLoader {...transitionLoader} />}
         </AnimatePresence>
 
-        {!synapseSession ? (
+        {!authSession ? (
           <LoginScreen
-            ssoWaiting={ssoWaiting}
-            ssoPopupBlocked={ssoPopupBlocked}
-            externalError={authExternalError}
             toastMessage={bannerToast}
-            onStartSynapseSso={handleStartSynapseSso}
             onAuthenticated={(nextSession) => {
-              setAuthExternalError(null);
-              setSynapseSession(nextSession);
-              showToast(`Conectado ao Synapse como ${nextSession.name}.`);
-              announce(`Conectado ao Synapse como ${nextSession.name}`);
+              setAuthSession(nextSession);
+              showToast(`Conectado como ${nextSession.name}.`);
+              announce(`Conectado como ${nextSession.name}`);
             }}
           />
         ) : (
@@ -1349,11 +1100,11 @@ export default function App() {
               setShowSplash(true);
             }}
             initialSection={settingsInitialSection}
-            synapseSession={synapseSession}
+            authSession={authSession}
             careers={careers}
             onSelectCareer={handleSelectCareer}
             onUpdateSessionProfile={(updates) => {
-              setSynapseSession((prev) =>
+              setAuthSession((prev) =>
                 prev
                   ? {
                       ...prev,
@@ -1363,10 +1114,10 @@ export default function App() {
                     }
                   : prev
               );
-              showToast('Sessão Synapse verificada.');
+              showToast('Sessão verificada.');
             }}
-            onLogoutSynapse={handleLogoutSynapse}
-            onRemoveAccount={handleRemoveSynapseAccount}
+            onLogoutAccount={handleLogoutAccount}
+            onRemoveAccount={handleRemoveAccount}
           />
         )}
       </AnimatePresence>
