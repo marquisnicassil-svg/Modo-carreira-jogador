@@ -24,7 +24,7 @@ import {
 
 interface LoginScreenProps {
   toastMessage?: string | null;
-  onAuthenticated: (session: AuthSession) => void;
+  onAuthenticated: (session: AuthSession) => void;   onGuestEnter?: () => void;
 }
 
 type AuthFormMode = 'login' | 'signup';
@@ -47,7 +47,7 @@ const HIGHLIGHTS = [
   },
 ] as const;
 
-export function LoginScreen({ toastMessage, onAuthenticated }: LoginScreenProps) {
+export function LoginScreen({ toastMessage, onAuthenticated, onGuestEnter }: LoginScreenProps) {
   const [formMode, setFormMode] = useState<AuthFormMode>('login');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -491,7 +491,7 @@ export function LoginScreen({ toastMessage, onAuthenticated }: LoginScreenProps)
                         : 'Criar conta'}
                   </span>
                 </motion.button>
-              </form>
+              </form>         {onGuestEnter && (<div className="mt-4 space-y-2"><button type="button" onClick={onGuestEnter} className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 rounded-xl border border-white/15 bg-[#11192D] px-4 text-sm font-bold text-slate-100 transition-colors hover:bg-[#16213A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">Entrar como visitante</button><p className="text-center text-[11px] leading-relaxed text-slate-400">Conheça o app sem criar conta. Os dados do visitante ficam separados, só neste aparelho, e não se misturam com os da sua conta.</p></div>)}
             </div>
           </motion.section>
         </div>
