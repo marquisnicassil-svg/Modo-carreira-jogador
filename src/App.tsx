@@ -889,7 +889,7 @@ export default function App() {
         <AnimatePresence>
           {showSplash && (
             <SplashIntro
-              onComplete={() => setShowSplash(false)}
+              onComplete={() => { setShowSplash(false); setAppSettings((current) => current.showSplashIntro ? { ...current, showSplashIntro: false } : current); }}
               soundEnabled={appSettings.splashSound}
               reducedMotion={appSettings.reduceAnimations}
             />
