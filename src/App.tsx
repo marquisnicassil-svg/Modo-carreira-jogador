@@ -50,11 +50,8 @@ interface NavEntry {
 
 export default function App() {
   const initialSettings = useMemo(() => loadAppSettings(), []);
-  const initialAuthSession = useMemo(() => loadAuthSession(), []);
-  const initialAccountKey = useMemo(
-    () => getAuthAccountKey(initialAuthSession),
-    [initialAuthSession]
-  );
+  const initialAuthSession = useMemo(() => loadAuthSession(), []);   const initialGuestMode = useMemo(() => { try { return !initialAuthSession && window.localStorage.getItem('modo_carreira_visitante_v1') === '1'; } catch { return false; } }, [initialAuthSession]);
+  const initialAccountKey = useMemo(() => getAuthAccountKey(initialAuthSession) ?? (initialGuestMode ? 'visitante' : null), [initialAuthSession, initialGuestMode]);
   const initial = useMemo(
     () => loadAccountWorkspace(initialAccountKey),
     [initialAccountKey]
@@ -63,8 +60,8 @@ export default function App() {
   const [activeCareerId, setActiveCareerId] = useState<string | null>(initial.activeCareerId);
   const [activeTab, setActiveTab] = useState<ActiveTab>('carreira');
   const [appSettings, setAppSettings] = useState<AppSettings>(initialSettings);
-  const [authSession, setAuthSession] = useState<AuthSession | null>(initialAuthSession);
-  const accountKey = useMemo(() => getAuthAccountKey(authSession), [authSession]);
+  const [authSession, setAuthSession] = useState<AuthSession | null>(initialAuthSession);   const [guestMode, setGuestMode] = useState(initialGuestMode);
+  const accountKey = useMemo(() => getAuthAccountKey(authSession) ?? (guestMode ? 'visitante' : null), [authSession, guestMode]);
 
   const activeCareer = useMemo(
     () =>
@@ -202,7 +199,7 @@ export default function App() {
     });
   }, [initialAuthSession]);
 
-  const handleLogoutAccount = () => {
+  const handleLogoutAccount = () => { if (guestMode) { try { window.localStorage.removeItem('modo_carreira_visitante_v1'); } catch { /* ignore */ } setGuestMode(false); setShowSettingsModal(false); showToast('Você saiu do modo visitante.'); announce('Modo visitante encerrado'); return; }
     setAuthSession(null);
     showToast('Você saiu da sua conta.');
     announce('Desconectado da conta');
@@ -900,11 +897,11 @@ export default function App() {
           {transitionLoader && <TransitionLoader {...transitionLoader} />}
         </AnimatePresence>
 
-        {!authSession ? (
+        {!authSession && !guestMode ? (
           <LoginScreen
             toastMessage={bannerToast}
-            onAuthenticated={(nextSession) => {
-              setAuthSession(nextSession);
+            onGuestEnter={() => { try { window.localStorage.setItem('modo_carreira_visitante_v1', '1'); } catch { /* ignore */ } setGuestMode(true); showToast('Modo visitante: dados separados, só neste aparelho.'); }}             onAuthenticated={(nextSession) => {
+              onAuthenticated={(nextSession) => { setAuthSession(nextSession); setGuestMode(false); try { window.localStorage.removeItem('modo_carreira_visitante_v1'); } catch { /* ignore */ }
               showToast(`Conectado como ${nextSession.name}.`);
               announce(`Conectado como ${nextSession.name}`);
             }}
