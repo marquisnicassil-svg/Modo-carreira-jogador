@@ -261,7 +261,7 @@ export function SeasonView({
 
   const adjustRating = (delta: number) => {
     const nextVal = Math.min(10, Math.max(0, Math.round((season.rating + delta) * 10) / 10));
-    onUpdateSeason({ ...season, rating: nextVal });
+    setRatingText(String(nextVal).replace('.', ','));     onUpdateSeason({ ...season, rating: nextVal });
     onAnnounce?.(`Média: ${formatRating(nextVal)}`);
   };
 
@@ -282,8 +282,8 @@ export function SeasonView({
     onUpdateSeason({ ...season, [field]: Math.min(max, Math.max(min, val)) });
   };
 
-  const handleRatingInput = (raw: string) => {
-    const normalized = raw.replace(',', '.');
+  const [ratingText, setRatingText] = useState(() => season.rating ? String(season.rating).replace('.', ',') : '');   useEffect(() => { setRatingText(season.rating ? String(season.rating).replace('.', ',') : ''); }, [season.id]);   const handleRatingInput = (raw: string) => {
+    setRatingText(raw.replace('.', ','));     const normalized = raw.replace(',', '.');
     const parsed = parseFloat(normalized);
     if (Number.isNaN(parsed)) {
       onUpdateSeason({ ...season, rating: 0 });
@@ -599,14 +599,13 @@ export function SeasonView({
 
             <div className="my-2.5">
               <input
-                id="input-rating"
-                type="number"
+                id="input-rating"               type="text"
                 inputMode="decimal"
                 step="0.1"
                 min={0}
                 max={10}
                 aria-label={`Nota média na temporada ${season.year}, de 0 a 10`}
-                value={season.rating}
+                value={ratingText}
                 onChange={(e) => handleRatingInput(e.target.value)}
                 className="w-full bg-transparent font-display text-4xl sm:text-5xl font-extrabold text-white tabular-nums focus:outline-none focus:text-blue-400"
               />
