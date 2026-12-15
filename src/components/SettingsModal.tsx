@@ -583,7 +583,7 @@ export function SettingsModal({
                 </div>
               )}
 
-              {authSession ? (
+              {!authSession && onLogoutAccount && (<div className="rounded-2xl border border-blue-400/30 bg-[#0B1222] p-4 space-y-3"><p className="text-sm font-bold text-white">Modo visitante</p><p className="text-xs leading-relaxed text-slate-400">Você está conhecendo o app sem conta. Os dados do visitante ficam separados, só neste aparelho, e não se misturam com os de uma conta.</p><button type="button" onClick={onLogoutAccount} className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl border border-white/15 bg-[#11192D] px-4 text-sm font-bold text-slate-100 transition-colors hover:bg-[#16213A]">Sair do modo visitante</button></div>)}{authSession ? (
                 <>
                   {/* Connected Account Card */}
                   <div className="rounded-2xl border border-emerald-500/25 bg-[#0B1222] p-4 space-y-3">
