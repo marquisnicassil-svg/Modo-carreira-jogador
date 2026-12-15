@@ -809,7 +809,7 @@ export function SettingsModal({
                   <div className="space-y-1">
                     <p className="text-sm font-bold text-white">Nenhuma conta conectada</p>
                     <p className="text-xs text-slate-400">
-                      Entre na tela de login inicial com seu e-mail para acessar os jogadores e carreiras da sua conta.
+                      Para usar uma conta, saia do modo visitante acima e entre na tela de login com seu e-mail. Os jogadores e carreiras da conta ficam separados dos do visitante.
                     </p>
                   </div>
                   <button
@@ -818,7 +818,7 @@ export function SettingsModal({
                     className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 text-xs font-bold text-white transition-colors hover:bg-blue-500"
                   >
                     <LogIn className="h-4 w-4" aria-hidden="true" />
-                    <span>Voltar para tela de login</span>
+                    <span>Continuar como visitante</span>
                   </button>
                 </div>
               )}
