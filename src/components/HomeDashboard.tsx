@@ -233,7 +233,7 @@ export function HomeDashboard({
           transition={{ duration: 0.15, ease: [0.22, 1, 0.36, 1] }}
           className="rounded-2xl border border-white/[0.08] bg-[#11192D] p-5 sm:p-8 max-w-xl mx-auto mt-4"
         >
-          <div className="flex items-center gap-3">
+          <div className={confirmExport ? 'hidden' : 'flex items-center gap-3'}>
             <motion.button
               type="button"
               whileTap={{ scale: 0.95 }}
