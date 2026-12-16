@@ -28,7 +28,7 @@ import {
   TrophyCategory,
   TrophyPreset,
 } from '../types/career';
-import { applySeasonMatches, createId, formatRating } from '../utils/careerEngine';
+import { createId, formatRating } from '../utils/careerEngine';
 import { CountryFlag } from './CountryFlag';
 
 interface SeasonViewProps {
@@ -244,9 +244,9 @@ export function SeasonView({
     field: 'goals' | 'assists' | 'games' | 'endOverall' | 'yellowCards' | 'redCards',
     delta: number
   ) => {
-    if ((season.matches?.length ?? 0) > 0 && (field === 'goals' || field === 'assists' || field === 'games')) return; const min = field === 'endOverall' ? 1 : 0;
+    const min = field === 'endOverall' ? 1 : 0;
     const max = field === 'endOverall' || field === 'yellowCards' || field === 'redCards' ? 99 : 999;
-    const nextVal = Math.min(max, Math.max(field === 'endOverall' ? 1 : 0, (season[field] || 0) + delta));
+    const nextVal = Math.min(max, Math.max(min, (season[field] || 0) + delta));
     onUpdateSeason({ ...season, [field]: nextVal });
     const labels: Record<typeof field, string> = {
       goals: 'Gols',
@@ -259,7 +259,7 @@ export function SeasonView({
     onAnnounce?.(`${labels[field]}: ${nextVal}`);
   };
 
-  const adjustRating = (delta: number) => { if ((season.matches?.length ?? 0) > 0) return;
+  const adjustRating = (delta: number) => {
     const nextVal = Math.min(10, Math.max(0, Math.round((season.rating + delta) * 10) / 10));
     setRatingText(String(nextVal).replace('.', ','));     onUpdateSeason({ ...season, rating: nextVal });
     onAnnounce?.(`Média: ${formatRating(nextVal)}`);
@@ -269,7 +269,7 @@ export function SeasonView({
     field: 'goals' | 'assists' | 'games' | 'startOverall' | 'endOverall' | 'yellowCards' | 'redCards',
     raw: string
   ) => {
-    if ((season.matches?.length ?? 0) > 0 && (field === 'goals' || field === 'assists' || field === 'games')) return; const parsed = parseInt(raw, 10); const val = Number.isNaN(parsed) ? 0 : parsed;
+    const parsed = parseInt(raw, 10); const val = Number.isNaN(parsed) ? 0 : parsed;
     const min = field === 'startOverall' || field === 'endOverall' ? 1 : 0;
     const max =
       field === 'startOverall' ||
@@ -281,8 +281,8 @@ export function SeasonView({
     onUpdateSeason({ ...season, [field]: Math.min(max, Math.max(min, val)) });
   };
 
-  const [ratingText, setRatingText] = useState(() => season.rating ? String(season.rating).replace('.', ',') : '');   const matches = season.matches ?? [];   const [showMatchForm, setShowMatchForm] = useState(false);   const [editingMatchId, setEditingMatchId] = useState<string | null>(null);   const [matchOpponent, setMatchOpponent] = useState('');   const [matchGoals, setMatchGoals] = useState('0');   const [matchAssists, setMatchAssists] = useState('0');   const [matchRating, setMatchRating] = useState('');   const resetMatchForm = () => { setShowMatchForm(false); setEditingMatchId(null); setMatchOpponent(''); setMatchGoals('0'); setMatchAssists('0'); setMatchRating(''); };   const openNewMatch = () => { resetMatchForm(); setShowMatchForm(true); };   const openEditMatch = (match: (typeof matches)[number]) => { setEditingMatchId(match.id); setMatchOpponent(match.opponent); setMatchGoals(String(match.goals)); setMatchAssists(String(match.assists)); setMatchRating(String(match.rating).replace('.', ',')); setShowMatchForm(true); };   const saveMatch = () => { const entry = { id: editingMatchId ?? createId(), opponent: matchOpponent.trim() || 'Adversário', goals: Math.min(99, Math.max(0, Math.floor(Number(matchGoals) || 0))), assists: Math.min(99, Math.max(0, Math.floor(Number(matchAssists) || 0))), rating: Math.min(10, Math.max(0, Math.round((Number(matchRating.replace(',', '.')) || 0) * 100) / 100)) }; const nextMatches = editingMatchId ? matches.map((m) => (m.id === editingMatchId ? entry : m)) : [...matches, entry]; const updated = applySeasonMatches(season, nextMatches); onUpdateSeason(updated); setRatingText(updated.rating ? String(updated.rating).replace('.', ',') : ''); resetMatchForm(); onAnnounce?.(editingMatchId ? 'Jogo atualizado.' : 'Jogo lançado.'); };   const deleteMatch = (id: string) => { const updated = applySeasonMatches(season, matches.filter((m) => m.id !== id)); onUpdateSeason(updated); setRatingText(updated.rating ? String(updated.rating).replace('.', ',') : ''); if (editingMatchId === id) resetMatchForm(); onAnnounce?.('Jogo excluído.'); };   useEffect(() => { setRatingText(season.rating ? String(season.rating).replace('.', ',') : ''); }, [season.id]);   const handleRatingInput = (raw: string) => {
-    if ((season.matches?.length ?? 0) > 0) return; setRatingText(raw.replace('.', ','));     const normalized = raw.replace(',', '.');
+  const [ratingText, setRatingText] = useState(() => season.rating ? String(season.rating).replace('.', ',') : '');     useEffect(() => { setRatingText(season.rating ? String(season.rating).replace('.', ',') : ''); }, [season.id]);   const handleRatingInput = (raw: string) => {
+    setRatingText(raw.replace('.', ','));     const normalized = raw.replace(',', '.');
     const parsed = parseFloat(normalized);
     if (Number.isNaN(parsed)) {
       onUpdateSeason({ ...season, rating: 0 });
@@ -862,7 +862,7 @@ export function SeasonView({
         </div>
       </section>
 
-      <section className="rounded-2xl border border-white/10 bg-[#0B1222] p-4 space-y-3"><div className="flex items-center justify-between gap-3"><h3 className="text-sm font-black uppercase tracking-wide text-white">Jogo a jogo</h3><button type="button" onClick={openNewMatch} className="min-h-[40px] rounded-xl bg-blue-600 px-3 text-xs font-bold text-white hover:bg-blue-500">Lançar jogo</button></div><p className="text-xs leading-relaxed text-slate-400">Sem jogos lançados, jogos, gols, assistências e média continuam manuais. Com jogos lançados, eles viram a soma dos jogos e a média das notas.</p>{matches.length > 0 && (<p className="text-xs font-bold text-blue-200">Temporada: {season.games} jogos • {season.goals} gols • {season.assists} assistências • Média {formatRating(season.rating)}</p>)}{showMatchForm && (<div className="space-y-3 rounded-xl border border-blue-400/30 bg-[#11192D] p-3"><label className="block text-xs font-bold text-slate-200">Adversário<input value={matchOpponent} onChange={(e) => setMatchOpponent(e.target.value)} placeholder="Nome do adversário" className="mt-1 w-full min-h-[44px] rounded-lg border border-white/15 bg-[#0B1222] px-3 text-sm text-white" /></label><div className="grid grid-cols-3 gap-2"><label className="block text-xs font-bold text-slate-200">Gols<input value={matchGoals} onChange={(e) => setMatchGoals(e.target.value)} inputMode="numeric" className="mt-1 w-full min-h-[44px] rounded-lg border border-white/15 bg-[#0B1222] px-3 text-sm text-white" /></label><label className="block text-xs font-bold text-slate-200">Assistências<input value={matchAssists} onChange={(e) => setMatchAssists(e.target.value)} inputMode="numeric" className="mt-1 w-full min-h-[44px] rounded-lg border border-white/15 bg-[#0B1222] px-3 text-sm text-white" /></label><label className="block text-xs font-bold text-slate-200">Nota<input value={matchRating} onChange={(e) => setMatchRating(e.target.value.replace('.', ','))} inputMode="decimal" placeholder="7,5" className="mt-1 w-full min-h-[44px] rounded-lg border border-white/15 bg-[#0B1222] px-3 text-sm text-white" /></label></div><div className="flex gap-2"><button type="button" onClick={saveMatch} className="flex-1 min-h-[44px] rounded-xl bg-blue-600 px-3 text-sm font-bold text-white hover:bg-blue-500">Salvar jogo</button><button type="button" onClick={resetMatchForm} className="min-h-[44px] rounded-xl border border-white/15 bg-[#0B1222] px-3 text-sm font-bold text-slate-100">Cancelar</button></div></div>)}{matches.length === 0 ? (<p className="text-xs text-slate-500">Nenhum jogo lançado nesta temporada ainda.</p>) : (<ul className="space-y-2">{matches.map((match) => (<li key={match.id} className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#11192D] px-3 py-2"><div className="min-w-0"><p className="truncate text-sm font-bold text-white">vs {match.opponent}</p><p className="text-xs text-slate-400">{match.goals} gol(s) • {match.assists} assistência(s) • Nota {formatRating(match.rating)}</p></div><div className="flex shrink-0 gap-2"><button type="button" onClick={() => openEditMatch(match)} className="min-h-[36px] rounded-lg border border-white/15 px-2 text-xs font-bold text-slate-100">Editar</button><button type="button" onClick={() => deleteMatch(match.id)} className="min-h-[36px] rounded-lg border border-red-400/40 px-2 text-xs font-bold text-red-200">Excluir</button></div></li>))}</ul>)}</section>        {/* Section 3: Trophy Cabinet */}
+      {/* Section 3: Títulos & Diário da Temporada (2-Column Split on Desktop) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-start">
         {/* Left: Títulos da Temporada (7 cols) */}
         <section
