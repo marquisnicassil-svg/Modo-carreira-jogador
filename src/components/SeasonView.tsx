@@ -269,8 +269,7 @@ export function SeasonView({
     field: 'goals' | 'assists' | 'games' | 'startOverall' | 'endOverall' | 'yellowCards' | 'redCards',
     raw: string
   ) => {
-    if ((season.matches?.length ?? 0) > 0 && (field === 'goals' || field === 'assists' || field === 'games')) return; const parsed = parseInt(raw, 10);
-    const parsed = parseInt(raw, 10); const val = Number.isNaN(parsed) ? 0 : parsed;
+    if ((season.matches?.length ?? 0) > 0 && (field === 'goals' || field === 'assists' || field === 'games')) return; const parsed = parseInt(raw, 10); const val = Number.isNaN(parsed) ? 0 : parsed;
     const min = field === 'startOverall' || field === 'endOverall' ? 1 : 0;
     const max =
       field === 'startOverall' ||
