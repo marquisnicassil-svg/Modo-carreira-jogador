@@ -1,4 +1,4 @@
-import { CareerProfile, resolveTrophyCountry, SeasonRecord, TrophyEntry } from '../types/career';
+import { CareerProfile, resolveTrophyCountry, MatchEntry, SeasonRecord, TrophyEntry } from '../types/career';
 
 export function createId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -11,7 +11,7 @@ export function formatRating(value: number): string {
   return value.toFixed(1).replace('.', ',');
 }
 
-export function getClubMonogram(clubName: string): string {
+export function summarizeMatches(matches: MatchEntry[]): { games: number; goals: number; assists: number; rating: number } { const games = matches.length; const goals = matches.reduce((acc, m) => acc + Math.max(0, m.goals || 0), 0); const assists = matches.reduce((acc, m) => acc + Math.max(0, m.assists || 0), 0); const rating = games > 0 ? Number((matches.reduce((acc, m) => acc + Math.min(10, Math.max(0, m.rating || 0)), 0) / games).toFixed(2)) : 0; return { games, goals, assists, rating }; }  export function applySeasonMatches(season: SeasonRecord, matches: MatchEntry[]): SeasonRecord { if (matches.length === 0) return { ...season, matches: [] }; return { ...season, matches, ...summarizeMatches(matches) }; }  export function getClubMonogram(clubName: string): string {
   const words = clubName
     .trim()
     .split(/\s+/)
