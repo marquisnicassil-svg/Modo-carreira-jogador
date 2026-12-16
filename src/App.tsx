@@ -21,27 +21,28 @@ import {
   NewCareerModal,
 } from './components/Modals';
 import { CompareCareersModal } from './components/CompareCareersModal';
-import { LoginScreen } from './components/LoginScreen';
+import { MatchLogView } from './components/MatchLogView';
 import { SettingsModal, SettingsSection } from './components/SettingsModal';
-import { ActiveTab, AppSettings, CareerProfile, SeasonRecord } from './types/career';
+import {
+  ActiveTab,
+  AppSettings,
+  CareerProfile,
+  MatchLogEntry,
+  SeasonRecord,
+} from './types/career';
 import { createId, getPrimeSeasonId } from './utils/careerEngine';
 import {
-  loadAccountWorkspace,
   loadAppSettings,
-  removeAccountWorkspace,
-  saveAccountWorkspace,
+  loadMatches,
+  loadWorkspace,
   saveAppSettings,
+  saveMatches,
+  saveWorkspace,
 } from './utils/storage';
-import {
-  AuthSession,
-  fetchCurrentUser,
-  getAuthAccountKey,
-  loadAuthSession,
-  saveAuthSession,
-} from './utils/auth';
 
 interface NavEntry {
   isHome: boolean;
+  isMatchLog?: boolean;
   homeMode: HomeScreenMode;
   tab: ActiveTab;
   careerId: string | null;
@@ -50,18 +51,13 @@ interface NavEntry {
 
 export default function App() {
   const initialSettings = useMemo(() => loadAppSettings(), []);
-  const initialAuthSession = useMemo(() => loadAuthSession(), []);   const initialGuestMode = useMemo(() => { try { return !initialAuthSession && window.localStorage.getItem('modo_carreira_visitante_v1') === '1'; } catch { return false; } }, [initialAuthSession]);
-  const initialAccountKey = useMemo(() => getAuthAccountKey(initialAuthSession) ?? (initialGuestMode ? 'visitante' : null), [initialAuthSession, initialGuestMode]);
-  const initial = useMemo(
-    () => loadAccountWorkspace(initialAccountKey),
-    [initialAccountKey]
-  );
+  const initial = useMemo(() => loadWorkspace(), []);
+  const initialMatches = useMemo(() => loadMatches(), []);
   const [careers, setCareers] = useState<CareerProfile[]>(initial.careers);
+  const [matches, setMatches] = useState<MatchLogEntry[]>(initialMatches);
   const [activeCareerId, setActiveCareerId] = useState<string | null>(initial.activeCareerId);
   const [activeTab, setActiveTab] = useState<ActiveTab>('carreira');
   const [appSettings, setAppSettings] = useState<AppSettings>(initialSettings);
-  const [authSession, setAuthSession] = useState<AuthSession | null>(initialAuthSession);   const [guestMode, setGuestMode] = useState(initialGuestMode);
-  const accountKey = useMemo(() => getAuthAccountKey(authSession) ?? (guestMode ? 'visitante' : null), [authSession, guestMode]);
 
   const activeCareer = useMemo(
     () =>
@@ -84,14 +80,14 @@ export default function App() {
   const [showExitConfirmModal, setShowExitConfirmModal] = useState(false);
   const [bannerToast, setBannerToast] = useState<string | null>(null);
   const [srAnnouncement, setSrAnnouncement] = useState('');
-  const [showSplash, setShowSplash] = useState(initialSettings.showSplashIntro);   const [backupConfirmOpen, setBackupConfirmOpen] = useState(false);
+  const [showSplash, setShowSplash] = useState(initialSettings.showSplashIntro);
   const [showHomeDashboard, setShowHomeDashboard] = useState(true);
+  const [showMatchLog, setShowMatchLog] = useState(false);
   const [homeMode, setHomeMode] = useState<HomeScreenMode>('menu');
   const [navHistory, setNavHistory] = useState<NavEntry[]>([]);
   const [transitionLoader, setTransitionLoader] = useState<TransitionLoaderState | null>(null);
   const allowExitRef = useRef(false);
   const handleBackPressRef = useRef<() => void>(() => {});
-  const prevAccountKeyRef = useRef<string | null>(initialAccountKey);
 
   const announce = (msg: string) => {
     setSrAnnouncement('');
@@ -121,39 +117,12 @@ export default function App() {
   };
 
   useEffect(() => {
-    if (prevAccountKeyRef.current === accountKey) return;
-    prevAccountKeyRef.current = accountKey;
-
-    if (!accountKey) {
-      setCareers([]);
-      setActiveCareerId(null);
-      setShowHomeDashboard(true);
-      setHomeMode('menu');
-      setNavHistory([]);
-      setActiveTab('carreira');
-      return;
-    }
-
-    const loaded = loadAccountWorkspace(accountKey);
-    setCareers(loaded.careers);
-    setActiveCareerId(loaded.activeCareerId);
-    if (loaded.careers.length > 0) {
-      const target =
-        loaded.careers.find((c) => c.id === loaded.activeCareerId) || loaded.careers[0];
-      setSelectedYear(target.currentYear);
-    } else {
-      setSelectedYear(2026);
-    }
-    setShowHomeDashboard(true);
-    setHomeMode('menu');
-    setNavHistory([]);
-    setActiveTab('carreira');
-  }, [accountKey]);
+    saveWorkspace(careers, activeCareerId);
+  }, [careers, activeCareerId]);
 
   useEffect(() => {
-    if (!accountKey) return;
-    saveAccountWorkspace(accountKey, careers, activeCareerId);
-  }, [accountKey, careers, activeCareerId]);
+    saveMatches(matches);
+  }, [matches]);
 
   useEffect(() => {
     saveAppSettings(appSettings);
@@ -173,46 +142,6 @@ export default function App() {
     setTimeout(() => {
       setBannerToast((prev) => (prev === msg ? null : prev));
     }, 3400);
-  };
-
-  useEffect(() => {
-    saveAuthSession(authSession);
-  }, [authSession]);
-
-  // Verify any stored email account session on mount
-  useEffect(() => {
-    if (!initialAuthSession?.accessToken) return;
-    void fetchCurrentUser(initialAuthSession.accessToken).then((verified) => {
-      if (!verified) {
-        setAuthSession(null);
-        return;
-      }
-      setAuthSession((prev) => {
-        if (!prev || prev.accessToken !== initialAuthSession.accessToken) return prev;
-        return {
-          ...prev,
-          uid: verified.uid || prev.uid,
-          email: verified.email || prev.email,
-          name: verified.name || prev.name,
-        };
-      });
-    });
-  }, [initialAuthSession]);
-
-  const handleGuestEnter = () => { try { window.localStorage.setItem('modo_carreira_visitante_v1', '1'); } catch { void 0; } setGuestMode(true); showToast('Modo visitante: dados separados, só neste aparelho.'); };   const handleLogoutAccount = () => { if (guestMode) { try { window.localStorage.removeItem('modo_carreira_visitante_v1'); } catch { void 0; } setGuestMode(false); setShowSettingsModal(false); showToast('Você saiu do modo visitante.'); announce('Modo visitante encerrado'); return; }
-    setAuthSession(null);
-    showToast('Você saiu da sua conta.');
-    announce('Desconectado da conta');
-  };
-
-  const handleRemoveAccount = () => {
-    const keyToRemove = accountKey;
-    removeAccountWorkspace(keyToRemove);
-    setCareers([]);
-    setActiveCareerId(null);
-    setAuthSession(null);
-    showToast('Conta e dados salvos removidos deste aparelho.');
-    announce('Conta removida deste aparelho');
   };
 
   const selectedSeason: SeasonRecord | null = useMemo(() => {
@@ -407,6 +336,7 @@ export default function App() {
         setActiveCareerId(newCareer.id);
         setSelectedYear(data.year);
         setActiveTab('carreira');
+        setShowMatchLog(false);
         setShowHomeDashboard(false);
         setHomeMode('menu');
         showToast(`Carreira de ${data.playerName} iniciada no ${data.club} (${data.year}).`);
@@ -463,6 +393,7 @@ export default function App() {
       () => {
         pushCurrentToHistory({
           isHome: false,
+          isMatchLog: false,
           tab: nextTab,
           careerId: target.id,
           year: target.currentYear,
@@ -470,6 +401,7 @@ export default function App() {
         setActiveCareerId(target.id);
         setSelectedYear(target.currentYear);
         setActiveTab(nextTab);
+        setShowMatchLog(false);
         setShowHomeDashboard(false);
         setHomeMode('menu');
         showToast(`Carreira de ${target.playerName} carregada.`);
@@ -555,11 +487,13 @@ export default function App() {
     selectedSeason.year === activeCareer.currentYear &&
     !selectedSeason.isCompleted;
 
-  const isOnHomeScreen = showHomeDashboard || !activeCareer || !selectedSeason;
+  const isOnHomeScreen =
+    !showMatchLog && (showHomeDashboard || !activeCareer || !selectedSeason);
 
   const pushCurrentToHistory = (nextState: Partial<NavEntry>) => {
     const current: NavEntry = {
       isHome: isOnHomeScreen,
+      isMatchLog: showMatchLog,
       homeMode,
       tab: activeTab,
       careerId: activeCareerId,
@@ -568,6 +502,7 @@ export default function App() {
     const target: NavEntry = { ...current, ...nextState };
     const isSame =
       current.isHome === target.isHome &&
+      !!current.isMatchLog === !!target.isMatchLog &&
       (current.isHome ? current.homeMode === target.homeMode : true) &&
       current.tab === target.tab &&
       current.careerId === target.careerId;
@@ -578,6 +513,7 @@ export default function App() {
       if (
         last &&
         last.isHome === current.isHome &&
+        !!last.isMatchLog === !!current.isMatchLog &&
         last.homeMode === current.homeMode &&
         last.tab === current.tab &&
         last.careerId === current.careerId
@@ -592,7 +528,9 @@ export default function App() {
     () =>
       navHistory.some(
         (entry) =>
-          entry.isHome || (entry.careerId !== null && careers.some((c) => c.id === entry.careerId))
+          entry.isHome ||
+          entry.isMatchLog ||
+          (entry.careerId !== null && careers.some((c) => c.id === entry.careerId))
       ),
     [navHistory, careers]
   );
@@ -630,7 +568,11 @@ export default function App() {
     let targetIdx = -1;
     for (let i = navHistory.length - 1; i >= 0; i--) {
       const entry = navHistory[i];
-      if (entry.isHome || (entry.careerId && careers.some((c) => c.id === entry.careerId))) {
+      if (
+        entry.isHome ||
+        entry.isMatchLog ||
+        (entry.careerId && careers.some((c) => c.id === entry.careerId))
+      ) {
         targetIdx = i;
         break;
       }
@@ -639,6 +581,7 @@ export default function App() {
     if (targetIdx !== -1) {
       const entry = navHistory[targetIdx];
       setNavHistory((prev) => prev.slice(0, targetIdx));
+      setShowMatchLog(!!entry.isMatchLog);
       setShowHomeDashboard(entry.isHome);
       setHomeMode(entry.homeMode);
       setActiveTab(entry.tab);
@@ -646,6 +589,13 @@ export default function App() {
         setActiveCareerId(entry.careerId);
         setSelectedYear(entry.year);
       }
+      return;
+    }
+
+    if (showMatchLog) {
+      setShowMatchLog(false);
+      setShowHomeDashboard(true);
+      setHomeMode('menu');
       return;
     }
 
@@ -886,7 +836,7 @@ export default function App() {
         <AnimatePresence>
           {showSplash && (
             <SplashIntro
-              onComplete={() => { setShowSplash(false); setAppSettings((current) => current.showSplashIntro ? { ...current, showSplashIntro: false } : current); }}
+              onComplete={() => setShowSplash(false)}
               soundEnabled={appSettings.splashSound}
               reducedMotion={appSettings.reduceAnimations}
             />
@@ -897,21 +847,11 @@ export default function App() {
           {transitionLoader && <TransitionLoader {...transitionLoader} />}
         </AnimatePresence>
 
-        {!authSession && !guestMode ? (
-          <LoginScreen
-            toastMessage={bannerToast}
-            onGuestEnter={handleGuestEnter}
-              onAuthenticated={(nextSession) => { setAuthSession(nextSession); setGuestMode(false); try { window.localStorage.removeItem('modo_carreira_visitante_v1'); } catch { void 0; }
-              showToast(`Conectado como ${nextSession.name}.`);
-              announce(`Conectado como ${nextSession.name}`);
-            }}
-          />
-        ) : (
-          <>
-            {!backupConfirmOpen && (<HeaderNav
+        <HeaderNav
               activeTab={activeTab}
               onSelectTab={(tab) => {
-                pushCurrentToHistory({ isHome: false, tab });
+                pushCurrentToHistory({ isHome: false, isMatchLog: false, tab });
+                setShowMatchLog(false);
                 setActiveTab(tab);
                 setShowHomeDashboard(false);
                 announce(`Aba ${tabLabels[tab]} aberta`);
@@ -919,7 +859,13 @@ export default function App() {
               onOpenNewCareer={() => setShowNewCareerModal(true)}
               onOpenSettings={() => openSettings('aparencia')}
               onGoHome={() => {
-                pushCurrentToHistory({ isHome: true, homeMode: 'menu', tab: 'carreira' });
+                pushCurrentToHistory({
+                  isHome: true,
+                  isMatchLog: false,
+                  homeMode: 'menu',
+                  tab: 'carreira',
+                });
+                setShowMatchLog(false);
                 setShowHomeDashboard(true);
                 setHomeMode('menu');
                 setActiveTab('carreira');
@@ -929,13 +875,17 @@ export default function App() {
                 handleBackPress();
                 announce('Voltando para a tela anterior');
               }}
-              canGoBack={hasValidHistory || (isOnHomeScreen && homeMode !== 'menu')}
-              isHomeView={isOnHomeScreen}
+              canGoBack={
+                hasValidHistory ||
+                showMatchLog ||
+                (isOnHomeScreen && homeMode !== 'menu')
+              }
+              isHomeView={isOnHomeScreen || showMatchLog}
               playerName={activeCareer ? activeCareer.playerName : 'Sem jogador'}
             />
 
-            )}{/* Main Content Container (padded at bottom on mobile for thumb nav bar + safe area) */}
-            <main className="mc-main-container mx-auto w-full max-w-6xl flex-1 px-4 pt-4 pb-[calc(9rem+env(safe-area-inset-bottom,0px))] md:px-6 md:pt-6 md:pb-12 space-y-6">
+            {/* Main Content Container (padded at bottom on mobile for thumb nav bar + safe area) */}
+            <main className="mc-main-container mx-auto w-full max-w-6xl flex-1 px-4 pt-4 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] md:px-6 md:pt-6 md:pb-12 space-y-6">
               <AnimatePresence>
                 {bannerToast && (
                   <motion.div
@@ -952,7 +902,11 @@ export default function App() {
                 )}
               </AnimatePresence>
 
-              {!isOnHomeScreen && activeTab !== 'saves' && activeCareer && selectedSeason && (
+              {!showMatchLog &&
+                !isOnHomeScreen &&
+                activeTab !== 'saves' &&
+                activeCareer &&
+                selectedSeason && (
                 <PlayerBanner
                   career={activeCareer}
                   selectedSeason={selectedSeason}
@@ -974,13 +928,43 @@ export default function App() {
 
               <AnimatePresence mode="wait" initial={false}>
                 <motion.div
-                  key={`${isOnHomeScreen ? 'home' : activeTab}-${activeCareer?.id || 'empty'}`}
+                  key={`${showMatchLog ? 'match-log' : isOnHomeScreen ? 'home' : activeTab}-${activeCareer?.id || 'empty'}`}
                   initial={{ opacity: 0, y: 6 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0 }}
                   transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
                 >
-                  {isOnHomeScreen ? (
+                  {showMatchLog ? (
+                    <MatchLogView
+                      matches={matches}
+                      onAddMatch={(entry) => {
+                        setMatches((prev) => [entry, ...prev]);
+                        showToast(`Partida contra ${entry.opponentName} registrada.`);
+                      }}
+                      onUpdateMatch={(entry) => {
+                        setMatches((prev) =>
+                          prev.map((m) => (m.id === entry.id ? entry : m))
+                        );
+                        showToast(`Partida contra ${entry.opponentName} atualizada.`);
+                      }}
+                      onDeleteMatch={(id) => {
+                        setMatches((prev) => prev.filter((m) => m.id !== id));
+                        showToast('Partida excluída do histórico.');
+                      }}
+                      onBackHome={() => {
+                        pushCurrentToHistory({
+                          isHome: true,
+                          isMatchLog: false,
+                          homeMode: 'menu',
+                        });
+                        setShowMatchLog(false);
+                        setShowHomeDashboard(true);
+                        setHomeMode('menu');
+                        announce('Tela inicial aberta');
+                      }}
+                      onAnnounce={announce}
+                    />
+                  ) : isOnHomeScreen ? (
                     <HomeDashboard
                       careers={careers}
                       mode={homeMode}
@@ -988,7 +972,17 @@ export default function App() {
                       onContinueCareer={handleSelectCareer}
                       onOpenNewCareer={() => setShowNewCareerModal(true)}
                       onCompareCareers={() => setShowCompareModal(true)}
-                      onImportCareers={handleImportCareers}                   onConfirmExportChange={setBackupConfirmOpen}
+                      onOpenMatchLog={() => {
+                        pushCurrentToHistory({
+                          isHome: false,
+                          isMatchLog: true,
+                        });
+                        setShowMatchLog(true);
+                        setShowHomeDashboard(false);
+                        announce('Modo Jogo a Jogo aberto');
+                      }}
+                      matchLogCount={matches.length}
+                      onImportCareers={handleImportCareers}
                     />
                   ) : activeTab === 'saves' ? (
                     <SavesView
@@ -1001,7 +995,7 @@ export default function App() {
                       onClearAllCareers={handleClearAllCareers}
                       onImportCareers={handleImportCareers}
                     />
-                  ) : (
+                  ) : activeCareer && selectedSeason ? (
                     <>
                       {activeTab === 'carreira' && (
                         <SeasonView
@@ -1033,12 +1027,10 @@ export default function App() {
                         />
                       )}
                     </>
-                  )}
+                  ) : null}
                 </motion.div>
               </AnimatePresence>
             </main>
-          </>
-        )}
 
       {/* Modals */}
       <AnimatePresence>
@@ -1097,24 +1089,6 @@ export default function App() {
               setShowSplash(true);
             }}
             initialSection={settingsInitialSection}
-            authSession={authSession}
-            careers={careers}
-            onSelectCareer={handleSelectCareer}
-            onUpdateSessionProfile={(updates) => {
-              setAuthSession((prev) =>
-                prev
-                  ? {
-                      ...prev,
-                      uid: updates.uid || prev.uid,
-                      email: updates.email || prev.email,
-                      name: updates.name || prev.name,
-                    }
-                  : prev
-              );
-              showToast('Sessão verificada.');
-            }}
-            onLogoutAccount={handleLogoutAccount}
-            onRemoveAccount={handleRemoveAccount}
           />
         )}
       </AnimatePresence>

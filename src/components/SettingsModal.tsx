@@ -2,22 +2,12 @@ import { useState, type ReactNode } from 'react';
 import { motion } from 'motion/react';
 import {
   Check,
-  CheckCircle2,
-  ChevronRight,
-  Loader2,
-  LogIn,
-  LogOut,
   Palette,
   Play,
-  RefreshCw,
   RotateCcw,
   Settings,
-  ShieldCheck,
   Sliders,
   Sparkles,
-  Trash2,
-  Trophy,
-  UserCheck,
   Volume2,
   X,
 } from 'lucide-react';
@@ -27,14 +17,11 @@ import {
   AppSettings,
   AppThemeStyle,
   BannerStyle,
-  CareerProfile,
   DEFAULT_APP_SETTINGS,
   DefaultCareerTab,
 } from '../types/career';
-import { getClubAccent, getClubMonogram } from '../utils/careerEngine';
-import { AuthSession, fetchCurrentUser } from '../utils/auth';
 
-export type SettingsSection = 'aparencia' | 'preferencias' | 'contas';
+export type SettingsSection = 'aparencia' | 'preferencias';
 
 interface SettingsModalProps {
   settings: AppSettings;
@@ -42,12 +29,6 @@ interface SettingsModalProps {
   onClose: () => void;
   onReplaySplash?: () => void;
   initialSection?: SettingsSection;
-  authSession?: AuthSession | null;
-  careers?: CareerProfile[];
-  onSelectCareer?: (id: string) => void;
-  onUpdateSessionProfile?: (updates: { uid: string; email: string; name: string }) => void;
-  onLogoutAccount?: () => void;
-  onRemoveAccount?: () => void;
 }
 
 const SETTINGS_TABS: {
@@ -57,7 +38,6 @@ const SETTINGS_TABS: {
 }[] = [
   { id: 'aparencia', label: 'Aparência', icon: Palette },
   { id: 'preferencias', label: 'Preferências', icon: Sliders },
-  { id: 'contas', label: 'Contas', icon: UserCheck },
 ];
 
 const THEME_OPTIONS: {
@@ -109,35 +89,14 @@ const ACCENT_OPTIONS: {
   { id: 'rose', label: 'Rubro', swatch: '#E11D48' },
 ];
 
-function getInitials(name: string, email: string): string {
-  const source = (name || email || 'MC').trim();
-  const parts = source.split(/\s+/).filter(Boolean);
-  if (parts.length >= 2) {
-    return (parts[0][0] + parts[1][0]).toUpperCase();
-  }
-  return source.slice(0, 2).toUpperCase();
-}
-
 export function SettingsModal({
   settings,
   onChange,
   onClose,
   onReplaySplash,
   initialSection = 'aparencia',
-  authSession = null,
-  careers = [],
-  onSelectCareer,
-  onUpdateSessionProfile,
-  onLogoutAccount,
-  onRemoveAccount,
 }: SettingsModalProps) {
   const [activeSection, setActiveSection] = useState<SettingsSection>(initialSection);
-  const [verifying, setVerifying] = useState(false);
-  const [confirmRemoveAccount, setConfirmRemoveAccount] = useState(false);
-  const [accountStatus, setAccountStatus] = useState<{
-    tone: 'ok' | 'err';
-    text: string;
-  } | null>(null);
 
   const update = <K extends keyof AppSettings>(key: K, value: AppSettings[K]) => {
     onChange({ ...settings, [key]: value });
@@ -154,32 +113,6 @@ export function SettingsModal({
     settings.showSplashIntro === DEFAULT_APP_SETTINGS.showSplashIntro &&
     settings.splashSound === DEFAULT_APP_SETTINGS.splashSound &&
     settings.reduceAnimations === DEFAULT_APP_SETTINGS.reduceAnimations;
-
-  const totalSeasons = careers.reduce((sum, c) => sum + c.seasons.length, 0);
-  const totalTrophies = careers.reduce(
-    (sum, c) => sum + c.seasons.reduce((sSum, s) => sSum + s.trophies.length, 0),
-    0
-  );
-
-  const handleVerifyAccount = async () => {
-    if (!authSession) return;
-    setAccountStatus(null);
-    setVerifying(true);
-    const verified = await fetchCurrentUser(authSession.accessToken);
-    setVerifying(false);
-    if (!verified) {
-      setAccountStatus({
-        tone: 'err',
-        text: 'Sessão expirada ou inválida. Entre novamente na tela de login.',
-      });
-      return;
-    }
-    onUpdateSessionProfile?.(verified);
-    setAccountStatus({
-      tone: 'ok',
-      text: 'Sessão da conta confirmada.',
-    });
-  };
 
   return (
     <motion.div
@@ -216,7 +149,7 @@ export function SettingsModal({
                 Configurações
               </h2>
               <p className="mt-1 text-xs text-slate-400 truncate">
-                Personalize aparência, preferências e sua conta
+                Personalize aparência e preferências do aplicativo
               </p>
             </div>
           </div>
@@ -231,12 +164,12 @@ export function SettingsModal({
           </button>
         </div>
 
-        {/* Organized 3-Tab Navigation */}
+        {/* Organized 2-Tab Navigation */}
         <div className="border-b border-white/[0.08] px-5 py-2.5 shrink-0">
           <div
             role="tablist"
             aria-label="Seções de configurações"
-            className="grid grid-cols-3 gap-1.5 rounded-xl border border-white/[0.08] bg-[#0B1222] p-1"
+            className="grid grid-cols-2 gap-1.5 rounded-xl border border-white/[0.08] bg-[#0B1222] p-1"
           >
             {SETTINGS_TABS.map((tab) => {
               const Icon = tab.icon;
@@ -247,10 +180,7 @@ export function SettingsModal({
                   type="button"
                   role="tab"
                   aria-selected={selected}
-                  onClick={() => {
-                    setActiveSection(tab.id);
-                    setConfirmRemoveAccount(false);
-                  }}
+                  onClick={() => setActiveSection(tab.id)}
                   className={`min-h-[42px] flex items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-semibold transition-colors whitespace-nowrap ${
                     selected
                       ? 'bg-blue-600 text-white'
@@ -562,287 +492,19 @@ export function SettingsModal({
               </section>
             </div>
           )}
-
-          {activeSection === 'contas' && (
-            <section aria-labelledby="settings-accounts-heading" className="space-y-4">
-              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-300">
-                <UserCheck className="h-3.5 w-3.5 text-blue-400" aria-hidden="true" />
-                <h3 id="settings-accounts-heading">Conta e Carreiras</h3>
-              </div>
-
-              {accountStatus && (
-                <div
-                  role={accountStatus.tone === 'err' ? 'alert' : 'status'}
-                  className={`rounded-xl border px-3.5 py-2.5 text-xs font-medium ${
-                    accountStatus.tone === 'ok'
-                      ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-300'
-                      : 'border-rose-500/35 bg-rose-500/15 text-rose-200'
-                  }`}
-                >
-                  {accountStatus.text}
-                </div>
-              )}
-
-              {!authSession && onLogoutAccount && (<div className="rounded-2xl border border-blue-400/30 bg-[#0B1222] p-4 space-y-3"><p className="text-sm font-bold text-white">Modo visitante</p><p className="text-xs leading-relaxed text-slate-400">Você está conhecendo o app sem conta. Os dados do visitante ficam separados, só neste aparelho, e não se misturam com os de uma conta.</p><button type="button" onClick={onLogoutAccount} className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl border border-white/15 bg-[#11192D] px-4 text-sm font-bold text-slate-100 transition-colors hover:bg-[#16213A]">Sair do modo visitante</button></div>)}{authSession ? (
-                <>
-                  {/* Connected Account Card */}
-                  <div className="rounded-2xl border border-emerald-500/25 bg-[#0B1222] p-4 space-y-3">
-                    <div className="flex items-center gap-3.5 min-w-0">
-                      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-blue-600 font-display text-lg font-extrabold text-white">
-                        {getInitials(authSession.name, authSession.email)}
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-display text-lg sm:text-xl font-extrabold text-white truncate">
-                            {authSession.name}
-                          </span>
-                          <CheckCircle2
-                            className="h-4 w-4 text-emerald-400 shrink-0"
-                            aria-hidden="true"
-                          />
-                        </div>
-                        <p className="text-xs text-slate-400 truncate">
-                          {authSession.email || 'Conta conectada com e-mail'}
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* Account Career Totals */}
-                    <div className="grid grid-cols-3 gap-2 border-t border-white/[0.06] pt-3">
-                      <div className="rounded-xl border border-white/[0.06] bg-[#11192D] px-2.5 py-2 text-center">
-                        <span className="block font-mono-num text-base font-extrabold text-white">
-                          {careers.length}
-                        </span>
-                        <span className="block text-[10px] uppercase tracking-wider text-slate-400">
-                          Jogadores
-                        </span>
-                      </div>
-                      <div className="rounded-xl border border-white/[0.06] bg-[#11192D] px-2.5 py-2 text-center">
-                        <span className="block font-mono-num text-base font-extrabold text-white">
-                          {totalSeasons}
-                        </span>
-                        <span className="block text-[10px] uppercase tracking-wider text-slate-400">
-                          Temporadas
-                        </span>
-                      </div>
-                      <div className="rounded-xl border border-white/[0.06] bg-[#11192D] px-2.5 py-2 text-center">
-                        <span className="block font-mono-num text-base font-extrabold text-amber-300">
-                          {totalTrophies}
-                        </span>
-                        <span className="block text-[10px] uppercase tracking-wider text-slate-400">
-                          Troféus
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Account's Created Players & Careers */}
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-semibold text-slate-300">
-                        Jogadores e carreiras desta conta
-                      </span>
-                      <span className="text-[11px] text-slate-400">
-                        {careers.length} {careers.length === 1 ? 'salvo' : 'salvos'}
-                      </span>
-                    </div>
-
-                    {careers.length === 0 ? (
-                      <div className="rounded-xl border border-dashed border-white/10 bg-[#0B1222] px-4 py-4 text-center">
-                        <Trophy className="mx-auto h-5 w-5 text-slate-500" aria-hidden="true" />
-                        <p className="mt-1.5 text-xs text-slate-400">
-                          Nenhum jogador criado nesta conta ainda.
-                        </p>
-                      </div>
-                    ) : (
-                      <ul className="space-y-2 max-h-[155px] overflow-y-auto pr-0.5">
-                        {careers.map((career) => {
-                          const accent = getClubAccent(career.currentClub);
-                          const monogram = getClubMonogram(career.currentClub);
-                          return (
-                            <li key={career.id}>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  if (onSelectCareer) {
-                                    onClose();
-                                    onSelectCareer(career.id);
-                                  }
-                                }}
-                                className="w-full min-h-[52px] flex items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-[#0B1222] px-3 py-2 text-left transition-colors hover:border-blue-500/45 hover:bg-white/[0.06]"
-                              >
-                                <div className="flex items-center gap-2.5 min-w-0">
-                                  {career.playerPhoto ? (
-                                    <div
-                                      aria-hidden="true"
-                                      className="h-9 w-9 shrink-0 overflow-hidden rounded-lg border bg-[#11192D]"
-                                      style={{ borderColor: accent.ring }}
-                                    >
-                                      <img
-                                        src={career.playerPhoto}
-                                        alt=""
-                                        referrerPolicy="no-referrer"
-                                        className="h-full w-full object-cover"
-                                      />
-                                    </div>
-                                  ) : (
-                                    <div
-                                      aria-hidden="true"
-                                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border font-display text-xs font-extrabold"
-                                      style={{
-                                        backgroundColor: accent.bg,
-                                        borderColor: accent.ring,
-                                        color: accent.text,
-                                      }}
-                                    >
-                                      {monogram}
-                                    </div>
-                                  )}
-                                  <div className="min-w-0">
-                                    <span className="block text-xs sm:text-sm font-bold text-white truncate">
-                                      {career.playerName}
-                                    </span>
-                                    <span className="block text-[11px] text-slate-400 truncate">
-                                      {career.currentClub} · OVR {career.currentOverall} ·{' '}
-                                      {career.seasons.length}{' '}
-                                      {career.seasons.length === 1 ? 'época' : 'épocas'}
-                                    </span>
-                                  </div>
-                                </div>
-                                {onSelectCareer && (
-                                  <ChevronRight
-                                    className="h-4 w-4 text-slate-400 shrink-0"
-                                    aria-hidden="true"
-                                  />
-                                )}
-                              </button>
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    )}
-                  </div>
-
-                  {/* Account Actions & Remove Account */}
-                  <div className="rounded-2xl border border-white/[0.08] bg-[#0B1222]/60 p-3.5 space-y-2.5">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        disabled={verifying}
-                        onClick={() => void handleVerifyAccount()}
-                        className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-[#0B1222] px-3.5 text-xs font-semibold text-slate-200 transition-colors hover:bg-white/[0.08] disabled:opacity-50"
-                      >
-                        {verifying ? (
-                          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                        ) : (
-                          <RefreshCw className="h-4 w-4" aria-hidden="true" />
-                        )}
-                        <span>Verificar sessão</span>
-                      </button>
-
-                      {onLogoutAccount && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onClose();
-                            onLogoutAccount();
-                          }}
-                          className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-[#0B1222] px-3.5 text-xs font-semibold text-slate-200 transition-colors hover:bg-white/[0.08]"
-                        >
-                          <LogOut className="h-4 w-4" aria-hidden="true" />
-                          <span>Sair da conta</span>
-                        </button>
-                      )}
-                    </div>
-
-                    {onRemoveAccount && !confirmRemoveAccount && (
-                      <button
-                        type="button"
-                        onClick={() => setConfirmRemoveAccount(true)}
-                        className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 text-xs font-bold text-rose-300 transition-colors hover:bg-rose-500/20"
-                      >
-                        <Trash2 className="h-4 w-4" aria-hidden="true" />
-                        <span>Remover conta deste aparelho</span>
-                      </button>
-                    )}
-
-                    {onRemoveAccount && confirmRemoveAccount && (
-                      <div
-                        role="group"
-                        aria-label="Confirmar remoção da conta"
-                        className="rounded-xl border border-rose-500/35 bg-rose-500/10 p-3 space-y-2.5"
-                      >
-                        <p className="text-xs text-rose-200 leading-relaxed">
-                          Isso encerrará sua sessão e apagará os{' '}
-                          {careers.length === 1
-                            ? 'dados do jogador salvo'
-                            : `dados dos ${careers.length} jogadores salvos`}{' '}
-                          neste aparelho.
-                        </p>
-                        <div className="grid grid-cols-2 gap-2">
-                          <button
-                            type="button"
-                            onClick={() => setConfirmRemoveAccount(false)}
-                            className="min-h-[40px] rounded-lg border border-white/10 bg-[#0B1222] px-3 text-xs font-semibold text-slate-200 hover:bg-white/[0.08]"
-                          >
-                            Cancelar
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setConfirmRemoveAccount(false);
-                              onClose();
-                              onRemoveAccount();
-                            }}
-                            className="min-h-[40px] rounded-lg bg-rose-600 px-3 text-xs font-bold text-white hover:bg-rose-500"
-                          >
-                            Confirmar remoção
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                </>
-              ) : (
-                <div className="rounded-2xl border border-white/10 bg-[#0B1222] p-6 text-center space-y-3">
-                  <ShieldCheck className="mx-auto h-7 w-7 text-blue-400" aria-hidden="true" />
-                  <div className="space-y-1">
-                    <p className="text-sm font-bold text-white">Nenhuma conta conectada</p>
-                    <p className="text-xs text-slate-400">
-                      Para usar uma conta, saia do modo visitante acima e entre na tela de login com seu e-mail. Os jogadores e carreiras da conta ficam separados dos do visitante.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={onClose}
-                    className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 text-xs font-bold text-white transition-colors hover:bg-blue-500"
-                  >
-                    <LogIn className="h-4 w-4" aria-hidden="true" />
-                    <span>Continuar como visitante</span>
-                  </button>
-                </div>
-              )}
-            </section>
-          )}
         </div>
 
         {/* Footer */}
         <div className="flex items-center justify-between gap-3 border-t border-white/[0.08] px-5 py-3.5 shrink-0">
-          {activeSection !== 'contas' ? (
-            <button
-              type="button"
-              disabled={isDefault}
-              onClick={() => onChange({ ...DEFAULT_APP_SETTINGS })}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-white/10 bg-[#0B1222] px-3.5 text-xs font-semibold text-slate-300 transition-colors hover:bg-white/[0.08] hover:text-white disabled:opacity-40 disabled:pointer-events-none whitespace-nowrap"
-            >
-              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Restaurar padrão</span>
-            </button>
-          ) : (
-            <span className="text-[11px] text-slate-400 truncate">
-              Dados vinculados à conta
-            </span>
-          )}
+          <button
+            type="button"
+            disabled={isDefault}
+            onClick={() => onChange({ ...DEFAULT_APP_SETTINGS })}
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-white/10 bg-[#0B1222] px-3.5 text-xs font-semibold text-slate-300 transition-colors hover:bg-white/[0.08] hover:text-white disabled:opacity-40 disabled:pointer-events-none whitespace-nowrap"
+          >
+            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Restaurar padrão</span>
+          </button>
 
           <motion.button
             type="button"

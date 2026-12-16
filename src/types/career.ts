@@ -747,3 +747,17 @@ export const POPULAR_CLUBS = [
   'Santos',
   'Grêmio',
 ];
+
+export interface MatchLogEntry {
+  id: string;
+  opponentName: string;
+  opponentLogoUrl?: string;
+  opponentCountry?: string;
+  goals: number;
+  assists: number;
+  rating: number;
+  matchDate: string;
+  notes?: string;
+  createdAt: string;
+  updatedAt: string;
+}

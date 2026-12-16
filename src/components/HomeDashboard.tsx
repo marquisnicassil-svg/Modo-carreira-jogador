@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowLeft,
   ArrowLeftRight,
   ChevronRight,
+  ClipboardList,
   ClipboardPaste,
   Copy,
   Download,
@@ -31,7 +32,9 @@ interface HomeDashboardProps {
   onContinueCareer: (id: string) => void;
   onOpenNewCareer: () => void;
   onCompareCareers?: () => void;
-  onImportCareers: (imported: CareerProfile[]) => void;   onConfirmExportChange?: (open: boolean) => void;
+  onOpenMatchLog?: () => void;
+  matchLogCount?: number;
+  onImportCareers: (imported: CareerProfile[]) => void;
 }
 
 export function HomeDashboard({
@@ -41,7 +44,9 @@ export function HomeDashboard({
   onContinueCareer,
   onOpenNewCareer,
   onCompareCareers,
-  onImportCareers, onConfirmExportChange,
+  onOpenMatchLog,
+  matchLogCount = 0,
+  onImportCareers,
 }: HomeDashboardProps) {
   const [internalMode, setInternalMode] = useState<HomeScreenMode>('menu');
   const mode = controlledMode ?? internalMode;
@@ -54,7 +59,7 @@ export function HomeDashboard({
   };
   const [backupFeedback, setBackupFeedback] = useState<string | null>(null);
   const [menuFeedback, setMenuFeedback] = useState<string | null>(null);
-  const [confirmExport, setConfirmExport] = useState(false);   useEffect(() => { onConfirmExportChange?.(confirmExport); }, [confirmExport, onConfirmExportChange]);   useEffect(() => () => onConfirmExportChange?.(false), [onConfirmExportChange]);
+  const [confirmExport, setConfirmExport] = useState(false);
   const [showPasteBox, setShowPasteBox] = useState(false);
   const [pastedJson, setPastedJson] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -233,7 +238,7 @@ export function HomeDashboard({
           transition={{ duration: 0.15, ease: [0.22, 1, 0.36, 1] }}
           className="rounded-2xl border border-white/[0.08] bg-[#11192D] p-5 sm:p-8 max-w-xl mx-auto mt-4"
         >
-          <div className={confirmExport ? 'hidden' : 'flex items-center gap-3'}>
+          <div className="flex items-center gap-3">
             <motion.button
               type="button"
               whileTap={{ scale: 0.95 }}
@@ -255,7 +260,7 @@ export function HomeDashboard({
                 Backup JSON
               </h1>
               <p className="text-xs text-slate-400">
-                Exporte ou importe seu arquivo de backup{careers.length === 0 && (<span className="mt-2 block text-[11px] leading-relaxed text-slate-400">Você ainda não tem uma carreira criada, por isso Exportar Backup e Copiar JSON ainda não aparecem: eles só ficam disponíveis depois que você criar uma carreira. Por enquanto, você já pode usar Importar Arquivo ou Colar JSON.</span>)}
+                Exporte ou importe seu arquivo de backup
               </p>
             </div>
           </div>
@@ -270,7 +275,7 @@ export function HomeDashboard({
             </div>
           )}
 
-          <div className={confirmExport ? 'hidden' : 'mt-5 flex flex-col sm:flex-row gap-3'}>
+          <div className="mt-5 flex flex-col sm:flex-row gap-3">
             {careers.length > 0 && !confirmExport && (
               <motion.button
                 type="button"
@@ -316,7 +321,7 @@ export function HomeDashboard({
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -4 }}
                 transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-                className="mt-3 rounded-xl border border-blue-400/40 bg-[#0B1222] p-3.5 space-y-3 shadow-lg shadow-black/30"
+                className="mt-3 rounded-xl border border-blue-500/30 bg-blue-600/10 p-3.5 space-y-3"
               >
                 <p className="text-xs sm:text-sm text-blue-100 font-medium">
                   Deseja confirmar e gerar o backup de {careers.length}{' '}
@@ -327,7 +332,7 @@ export function HomeDashboard({
                     type="button"
                     whileTap={{ scale: 0.97 }}
                     onClick={() => setConfirmExport(false)}
-                    className="min-h-[44px] rounded-xl border border-white/15 bg-[#11192D] px-4 text-xs font-semibold text-slate-100 hover:bg-[#16213A]"
+                    className="min-h-[44px] rounded-xl border border-white/10 bg-white/[0.05] px-4 text-xs font-semibold text-slate-200 hover:bg-white/[0.1]"
                   >
                     Cancelar
                   </motion.button>
@@ -347,7 +352,7 @@ export function HomeDashboard({
             )}
           </AnimatePresence>
 
-          <div className={confirmExport ? 'hidden' : 'mt-3 flex flex-wrap gap-2'}>
+          <div className="mt-3 flex flex-wrap gap-2">
             {careers.length > 0 && (
               <motion.button
                 type="button"
@@ -370,7 +375,7 @@ export function HomeDashboard({
             </motion.button>
           </div>
 
-          {showPasteBox && !confirmExport && (
+          {showPasteBox && (
             <div className="mt-3 space-y-2.5 rounded-xl border border-white/10 bg-[#0B1222] p-3">
               <textarea
                 rows={4}
@@ -473,6 +478,24 @@ export function HomeDashboard({
                   aria-hidden="true"
                 />
                 Comparar Jogador
+              </motion.button>
+            )}
+
+            {onOpenMatchLog && (
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.97 }}
+                onClick={onOpenMatchLog}
+                aria-label={`Abrir modo separado Jogo a Jogo${matchLogCount > 0 ? `, ${matchLogCount} partidas registradas` : ''}`}
+                className="w-full sm:w-auto inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-emerald-400/35 bg-emerald-500/10 px-5 py-3 text-sm font-bold text-emerald-300 transition-colors hover:bg-emerald-500/20"
+              >
+                <ClipboardList className="h-4 w-4 text-emerald-300" aria-hidden="true" />
+                <span>Jogo a Jogo</span>
+                {matchLogCount > 0 && (
+                  <span className="rounded-md border border-emerald-400/30 bg-emerald-500/15 px-1.5 py-0.5 font-mono-num text-[11px] font-bold">
+                    {matchLogCount}
+                  </span>
+                )}
               </motion.button>
             )}
 

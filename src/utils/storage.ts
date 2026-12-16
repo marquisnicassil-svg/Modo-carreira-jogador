@@ -1,9 +1,15 @@
-import { AppSettings, CareerProfile, DEFAULT_APP_SETTINGS } from '../types/career';
+import {
+  AppSettings,
+  CareerProfile,
+  DEFAULT_APP_SETTINGS,
+  MatchLogEntry,
+} from '../types/career';
 
 const STORAGE_KEY = 'modo_carreira_saves_v1';
 const ACTIVE_ID_KEY = 'modo_carreira_active_id_v1';
 const SETTINGS_KEY = 'modo_carreira_settings_v1';
 const LEGACY_MIGRATED_KEY = 'modo_carreira_legacy_migrated_v1';
+const MATCHES_KEY = 'modo_carreira_matches_v1';
 
 export interface StoredWorkspace {
   careers: CareerProfile[];
@@ -47,6 +53,24 @@ export function saveAppSettings(settings: AppSettings): void {
   }
 }
 
+function recoverLegacyAccountScope(): string | null {
+  try {
+    const sessionRaw = localStorage.getItem('modo_carreira_auth_session_v1');
+    if (sessionRaw) {
+      const parsed = JSON.parse(sessionRaw) as { uid?: string; email?: string };
+      const rawId = (parsed?.uid || parsed?.email || '').trim().toLowerCase();
+      if (rawId) return getAccountScopeKey(rawId);
+    }
+    const migratedScope = localStorage.getItem(LEGACY_MIGRATED_KEY);
+    if (migratedScope && migratedScope.trim()) {
+      return migratedScope.trim();
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return null;
+}
+
 export function loadWorkspace(): StoredWorkspace {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -63,6 +87,29 @@ export function loadWorkspace(): StoredWorkspace {
             careers: cleaned,
             activeCareerId: validActive,
           };
+        }
+      }
+    }
+
+    const priorScope = recoverLegacyAccountScope();
+    if (priorScope) {
+      const scopedRaw = localStorage.getItem(`${STORAGE_KEY}_acc_${priorScope}`);
+      const scopedActive = localStorage.getItem(`${ACTIVE_ID_KEY}_acc_${priorScope}`);
+      if (scopedRaw) {
+        const parsed = JSON.parse(scopedRaw) as CareerProfile[];
+        if (Array.isArray(parsed)) {
+          const cleaned = parsed.filter((c) => c.id !== 'endrick-milan-demo');
+          if (cleaned.length > 0) {
+            const validActive =
+              scopedActive && cleaned.some((c) => c.id === scopedActive)
+                ? scopedActive
+                : cleaned[0].id;
+            saveWorkspace(cleaned, validActive);
+            return {
+              careers: cleaned,
+              activeCareerId: validActive,
+            };
+          }
         }
       }
     }
@@ -84,6 +131,62 @@ export function saveWorkspace(careers: CareerProfile[], activeCareerId: string |
     } else {
       localStorage.removeItem(ACTIVE_ID_KEY);
     }
+  } catch {
+    // Ignore storage quota issues safely
+  }
+}
+
+export function loadMatches(): MatchLogEntry[] {
+  try {
+    const raw = localStorage.getItem(MATCHES_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as unknown;
+      if (Array.isArray(parsed)) {
+        return parsed.filter(
+          (item): item is MatchLogEntry =>
+            typeof item === 'object' &&
+            item !== null &&
+            typeof (item as MatchLogEntry).id === 'string' &&
+            typeof (item as MatchLogEntry).opponentName === 'string' &&
+            typeof (item as MatchLogEntry).goals === 'number' &&
+            typeof (item as MatchLogEntry).assists === 'number' &&
+            typeof (item as MatchLogEntry).rating === 'number'
+        );
+      }
+    }
+
+    const priorScope = recoverLegacyAccountScope();
+    if (priorScope) {
+      const scopedRaw = localStorage.getItem(`${MATCHES_KEY}_acc_${priorScope}`);
+      if (scopedRaw) {
+        const parsed = JSON.parse(scopedRaw) as unknown;
+        if (Array.isArray(parsed)) {
+          const valid = parsed.filter(
+            (item): item is MatchLogEntry =>
+              typeof item === 'object' &&
+              item !== null &&
+              typeof (item as MatchLogEntry).id === 'string' &&
+              typeof (item as MatchLogEntry).opponentName === 'string' &&
+              typeof (item as MatchLogEntry).goals === 'number' &&
+              typeof (item as MatchLogEntry).assists === 'number' &&
+              typeof (item as MatchLogEntry).rating === 'number'
+          );
+          if (valid.length > 0) {
+            saveMatches(valid);
+          }
+          return valid;
+        }
+      }
+    }
+  } catch {
+    // Fallback cleanly
+  }
+  return [];
+}
+
+export function saveMatches(matches: MatchLogEntry[]): void {
+  try {
+    localStorage.setItem(MATCHES_KEY, JSON.stringify(matches));
   } catch {
     // Ignore storage quota issues safely
   }
@@ -170,8 +273,47 @@ export function removeAccountWorkspace(accountId: string | null): void {
   try {
     localStorage.removeItem(`${STORAGE_KEY}_acc_${scope}`);
     localStorage.removeItem(`${ACTIVE_ID_KEY}_acc_${scope}`);
+    localStorage.removeItem(`${MATCHES_KEY}_acc_${scope}`);
   } catch {
     // Ignore storage removal errors safely
+  }
+}
+
+export function loadAccountMatches(accountId: string | null): MatchLogEntry[] {
+  if (!accountId || !accountId.trim()) return [];
+  const scope = getAccountScopeKey(accountId);
+  const scopedMatchesKey = `${MATCHES_KEY}_acc_${scope}`;
+  try {
+    const raw = localStorage.getItem(scopedMatchesKey);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is MatchLogEntry =>
+        typeof item === 'object' &&
+        item !== null &&
+        typeof (item as MatchLogEntry).id === 'string' &&
+        typeof (item as MatchLogEntry).opponentName === 'string' &&
+        typeof (item as MatchLogEntry).goals === 'number' &&
+        typeof (item as MatchLogEntry).assists === 'number' &&
+        typeof (item as MatchLogEntry).rating === 'number'
+    );
+  } catch {
+    return [];
+  }
+}
+
+export function saveAccountMatches(
+  accountId: string | null,
+  matches: MatchLogEntry[]
+): void {
+  if (!accountId || !accountId.trim()) return;
+  const scope = getAccountScopeKey(accountId);
+  const scopedMatchesKey = `${MATCHES_KEY}_acc_${scope}`;
+  try {
+    localStorage.setItem(scopedMatchesKey, JSON.stringify(matches));
+  } catch {
+    // Ignore storage quota issues safely
   }
 }
 
