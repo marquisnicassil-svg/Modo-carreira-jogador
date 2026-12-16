@@ -26,7 +26,7 @@ export interface TrophyEntry {
   country?: string;
 }
 
-export interface MatchEntry {   id: string;   opponent: string;   goals: number;   assists: number;   rating: number; }  export interface SeasonRecord {
+export interface SeasonRecord {
   id: string;
   year: number;
   club: string;
@@ -39,7 +39,7 @@ export interface MatchEntry {   id: string;   opponent: string;   goals: number;
   endOverall: number;
   yellowCards?: number;
   redCards?: number;
-  trophies: TrophyEntry[];   matches?: MatchEntry[];
+  trophies: TrophyEntry[];
   notes: string;
   isCompleted: boolean;
   transferFrom?: string;
