@@ -262,7 +262,7 @@ export async function exportCareerJson(
   }
 }
 
-export function parseImportedCareers(jsonText: string): CareerProfile[] | null {
+function normalizeCareerMatches(career: CareerProfile): CareerProfile { return { ...career, seasons: (career.seasons || []).map((season) => ({ ...season, matches: Array.isArray(season.matches) ? season.matches.filter((m) => m && typeof m === 'object').map((m, index) => ({ id: String(m.id || `jogo-${index + 1}`), opponent: String(m.opponent || 'Adversário'), goals: Math.max(0, Math.floor(Number(m.goals) || 0)), assists: Math.max(0, Math.floor(Number(m.assists) || 0)), rating: Math.min(10, Math.max(0, Number(m.rating) || 0)) })) : season.matches })) }; }  export function parseImportedCareers(jsonText: string): CareerProfile[] | null {
   try {
     const parsed = JSON.parse(jsonText);
     const list: unknown = Array.isArray(parsed)
@@ -282,7 +282,7 @@ export function parseImportedCareers(jsonText: string): CareerProfile[] | null {
         Array.isArray((item as CareerProfile).seasons)
     );
 
-    return valid.length > 0 ? valid : null;
+    return valid.length > 0 ? valid.map(normalizeCareerMatches) : null;
   } catch {
     return null;
   }
